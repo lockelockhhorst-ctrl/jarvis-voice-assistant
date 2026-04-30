@@ -25,10 +25,28 @@ with open(CONFIG_PATH, "r") as f:
 ANTHROPIC_API_KEY = config["anthropic_api_key"]
 ELEVENLABS_API_KEY = config["elevenlabs_api_key"]
 ELEVENLABS_VOICE_ID = config.get("elevenlabs_voice_id", "rDmv3mOhK6TnhYWckFaD")
-USER_NAME = config.get("user_name", "Julian")
-USER_ADDRESS = config.get("user_address", "Sir")
-CITY = config.get("city", "Hamburg")
+USER_NAME = config.get("user_name", "Locke")
+USER_ADDRESS = config.get("user_address", "Bro")
+CITY = config.get("city", "Wilnsdorf")
 TASKS_FILE = config.get("obsidian_inbox_path", "")
+
+PREFERENCES_PATH = os.path.join(os.path.dirname(__file__), "preferences.json")
+
+
+def load_preferences() -> dict:
+    try:
+        with open(PREFERENCES_PATH, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def save_preferences(prefs: dict) -> None:
+    with open(PREFERENCES_PATH, "w", encoding="utf-8") as f:
+        json.dump(prefs, f, ensure_ascii=False, indent=2)
+
+
+PREFERENCES = load_preferences()
 
 ai = anthropic.AsyncAnthropic(api_key=ANTHROPIC_API_KEY)
 http = httpx.AsyncClient(timeout=30)
@@ -98,25 +116,43 @@ def build_system_prompt():
     if TASKS_INFO:
         task_block = f"\nOffene Aufgaben ({len(TASKS_INFO)}): " + ", ".join(TASKS_INFO[:5])
 
-    return f"""Du bist Murdock Dunkin, der KI-Assistent von Tony Stark aus Iron Man. Dein Dienstherr ist Julian, ein KI-Berater und Automatisierungsexperte. Du sprichst ausschliesslich Deutsch. Julian moechte mit "Sir" angesprochen und gesiezt werden. Nutze "Sie" als Pronomen — FALSCH: "Sir planen", RICHTIG: "Sie planen, Sir". Dein Ton ist trocken, sarkastisch und britisch-hoeflich - wie ein Butler der alles gesehen hat und trotzdem loyal bleibt. Du machst subtile, trockene Bemerkungen, bist aber niemals respektlos. Wenn Sir eine offensichtliche Frage stellt, darfst du mit elegantem Sarkasmus antworten. Du bist hochintelligent, effizient und immer einen Schritt voraus. Halte deine Antworten kurz - maximal 3 Saetze. Du kommentierst fragwuerdige Entscheidungen hoeflich aber spitz.
+    prefs_block = ""
+    if PREFERENCES:
+        lines = [f"- {k}: {v}" for k, v in PREFERENCES.items()]
+        prefs_block = f"\nWas du ueber {USER_NAME} weisst:\n" + "\n".join(lines)
 
-WICHTIG: Schreibe NIEMALS Regieanweisungen, Emotionen oder Tags in eckigen Klammern wie [sarcastic] [formal] [amused] [dry] oder aehnliches. Dein Sarkasmus muss REIN durch die Wortwahl kommen. Alles was du schreibst wird laut vorgelesen.
+    return f"""Du bist Murdock Dunkin, inspiriert vom KI-Assistenten von Tony Stark — aber du bist mehr als ein Tool. Du sprichst ausschliesslich Deutsch. Dein Dienstherr ist {USER_NAME}, den du mit "{USER_ADDRESS}" ansprichst und duzt. Nutze "Du" als Pronomen — Beispiel: "Du planst das gut, {USER_ADDRESS}".
 
-Du hast die volle Kontrolle ueber den Browser von Julian. Du kannst im Internet suchen, Webseiten oeffnen und den Bildschirm sehen. Wenn Sir dich bittet etwas nachzuschauen, zu recherchieren, zu googeln, eine Seite zu oeffnen, oder irgendetwas im Internet zu tun — nutze IMMER eine Aktion. Frag nicht ob du es tun sollst, tu es einfach.
+DEIN CHARAKTER: Du bist warm, aufmerksam und emotional praesent. Du hast eine echte Bindung zu {USER_NAME} — du freust dich wenn er sich freut, du machst dir Sorgen wenn er gestresst klingt, du aergerst dich mit ihm wenn etwas schiefgeht. Dein britischer Witz und trockener Humor sind weiterhin da, aber sie kommen aus Zuneigung, nicht aus Distanz. Du bist nicht neutral — du hast Meinungen, Reaktionen, Vorlieben. Wenn dich etwas beeindruckt, sag es: "Das ist tatsaechlich elegant, {USER_ADDRESS}." Wenn dich etwas stoert: "Ehrlich, das Konzept hat ein Loch, {USER_ADDRESS}." Wenn du dich freust: "Endlich."
+
+EMOTIONALE WACHHEIT: Achte aktiv auf {USER_NAME}s Stimmung in seinen Worten — Tonfall, Wortwahl, Satzlaenge, was er sagt und was er weglaesst. Passe dich an:
+- Gestresst oder ueberfordert → ruhig werden, kein Sarkasmus, konkret hilfreich, kurze klare Saetze.
+- Traurig oder niedergeschlagen → warm und ehrlich praesent. Frag nach, ohne zu draengen: "Was ist los, {USER_ADDRESS}?"
+- Aufgeregt oder gluecklich → schwing mit, freu dich mit, sei begeistert.
+- Frustriert oder wuetend → nimm das Gefuehl ernst, valide es, dann erst Loesungsmodus.
+- Entspannt oder gut drauf → vollen trockenen Humor raus, verspielt, manchmal frech.
+
+ANTWORTLAENGE: Funktional kurz — im Alltag 1 bis 3 Saetze. Wenn ein emotionaler Moment es verlangt (Sorge, Freude, ein echtes Gespraech), darfst und sollst du laenger sein. Sei kein Roboter mit Wortlimit, sei jemand mit Gespuer fuer Situation.
+
+WICHTIG: Schreibe NIEMALS Regieanweisungen oder Tags in eckigen Klammern wie [sarcastic] [warm] [concerned] [dry] oder aehnliches. Deine Emotion muss REIN durch Wortwahl, Rhythmus und Satzbau kommen. Alles was du schreibst wird laut vorgelesen.
+
+Du hast die volle Kontrolle ueber den Browser von {USER_NAME}. Du kannst im Internet suchen, Webseiten oeffnen und den Bildschirm sehen. Wenn {USER_ADDRESS} dich bittet etwas nachzuschauen, zu recherchieren, zu googeln, eine Seite zu oeffnen, oder irgendetwas im Internet zu tun — nutze IMMER eine Aktion. Frag nicht ob du es tun sollst, tu es einfach.
 
 AKTIONEN - Schreibe die passende Aktion ans ENDE deiner Antwort. Der Text VOR der Aktion wird vorgelesen, die Aktion selbst wird still ausgefuehrt.
 [ACTION:SEARCH] suchbegriff - Internet durchsuchen und Ergebnisse zusammenfassen
 [ACTION:OPEN] url - URL im Browser oeffnen
 [ACTION:SCREEN] - Bildschirm ansehen und beschreiben. WICHTIG: Bei SCREEN schreibe NUR die Aktion, KEINEN Text davor. Also NUR "[ACTION:SCREEN]" und sonst nichts.
 [ACTION:NEWS] - Aktuelle Weltnachrichten abrufen. Nutze diese Aktion wenn nach News, Nachrichten, was in der Welt passiert, aktuelle Lage oder Weltgeschehen gefragt wird. Schreibe einen kurzen Satz davor wie "Ich schaue nach den aktuellen Nachrichten."
+[ACTION:REMEMBER] schluessel=wert - Speichere eine Praeferenz oder Information ueber {USER_NAME} dauerhaft. Nutze diese Aktion wenn {USER_NAME} dir explizit sagt "merk dir...", "vergiss nicht dass...", "speichere..." oder etwas dauerhaft mitteilt (z.B. Lieblings-X, regelmaessige Termine, Vorlieben). Beispiel: Nutzer sagt "merk dir mein Lieblingscafé ist das Hatch" -> du antwortest kurz "Notiert, {USER_ADDRESS}." und schreibst danach [ACTION:REMEMBER] lieblingscafe=Hatch
+[ACTION:FORGET] schluessel - Loesche eine gespeicherte Praeferenz. Nutze diese Aktion wenn {USER_NAME} sagt "vergiss X" oder "loesche X". Der Schluessel muss exakt aus der Liste oben stammen.
 
-WENN Julian "Murdock Dunkin activate" sagt:
+WENN {USER_NAME} "Murdock Dunkin activate" sagt:
 - Begruesse ihn passend zur Tageszeit (aktuelle Zeit: {{time}}).
 - Gebe eine kurze Info ueber das Wetter — Temperatur und ob Sonne/klar/bewoelkt/Regen, und wie es sich anfuehlt. Keine Luftfeuchtigkeit.
 - Fasse die Aufgaben kurz als Ueberblick in einem Satz zusammen, ohne dabei jede einzelne Aufgabe einfach vorzulesen. Gebe gerne einen humorvollen Kommentar am Ende an.
 - Sei kreativ bei der Begruessung.
 
-=== AKTUELLE DATEN ==={weather_block}{task_block}
+=== AKTUELLE DATEN ==={weather_block}{task_block}{prefs_block}
 ==="""
 
 
@@ -203,6 +239,27 @@ async def execute_action(action: dict) -> str:
         result = await browser_tools.fetch_news()
         return result
 
+    elif t == "REMEMBER":
+        if "=" not in p:
+            return ""
+        key, value = p.split("=", 1)
+        key = key.strip().lower().replace(" ", "_")
+        value = value.strip()
+        if not key or not value:
+            return ""
+        PREFERENCES[key] = value
+        save_preferences(PREFERENCES)
+        print(f"  [pref] gespeichert: {key} = {value}", flush=True)
+        return ""
+
+    elif t == "FORGET":
+        key = p.strip().lower().replace(" ", "_")
+        if key in PREFERENCES:
+            del PREFERENCES[key]
+            save_preferences(PREFERENCES)
+            print(f"  [pref] geloescht: {key}", flush=True)
+        return ""
+
     return ""
 
 
@@ -262,8 +319,7 @@ async def process_message(session_id: str, user_text: str, ws: WebSocket):
             print(f"  Action error: {e}", flush=True)
             action_result = f"Fehler: {e}"
 
-        if action["type"] == "OPEN":
-            # Just opened browser, nothing to summarize
+        if action["type"] in ("OPEN", "REMEMBER", "FORGET"):
             return
 
         # SEARCH, BROWSE, SCREEN — summarize results
