@@ -1,0 +1,14 @@
+{
+  "morgenroutine": {
+    "path": "morning-routine",
+    "description": "Startet die Morgenroutine: Kaffee, Wetter, Termine"
+  },
+  "notiere": {
+    "path": "obsidian-note",
+    "description": "Speichert den Payload-Text als Notiz im Obsidian-Inbox"
+  },
+  "lichter_aus": {
+    "path": "lights-off",
+    "description": "Schaltet alle Lichter im Buero aus"
+  }
+}

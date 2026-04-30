@@ -29,8 +29,10 @@ USER_NAME = config.get("user_name", "Locke")
 USER_ADDRESS = config.get("user_address", "Bro")
 CITY = config.get("city", "Wilnsdorf")
 TASKS_FILE = config.get("obsidian_inbox_path", "")
+N8N_BASE_URL = config.get("n8n_base_url", "http://localhost:5678/webhook").rstrip("/")
 
 PREFERENCES_PATH = os.path.join(os.path.dirname(__file__), "preferences.json")
+WORKFLOWS_PATH = os.path.join(os.path.dirname(__file__), "n8n", "workflows.json")
 
 
 def load_preferences() -> dict:
@@ -46,7 +48,16 @@ def save_preferences(prefs: dict) -> None:
         json.dump(prefs, f, ensure_ascii=False, indent=2)
 
 
+def load_workflows() -> dict:
+    try:
+        with open(WORKFLOWS_PATH, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
 PREFERENCES = load_preferences()
+WORKFLOWS = load_workflows()
 
 ai = anthropic.AsyncAnthropic(api_key=ANTHROPIC_API_KEY)
 http = httpx.AsyncClient(timeout=30)
@@ -121,6 +132,12 @@ def build_system_prompt():
         lines = [f"- {k}: {v}" for k, v in PREFERENCES.items()]
         prefs_block = f"\nWas du ueber {USER_NAME} weisst:\n" + "\n".join(lines)
 
+    workflow_block = ""
+    if WORKFLOWS:
+        lines = [f"- {name}: {desc.get('description', desc) if isinstance(desc, dict) else desc}"
+                 for name, desc in WORKFLOWS.items()]
+        workflow_block = "\nVerfuegbare n8n-Workflows (mit [ACTION:WORKFLOW] name triggerbar):\n" + "\n".join(lines)
+
     return f"""Du bist Murdock Dunkin, inspiriert vom KI-Assistenten von Tony Stark — aber du bist mehr als ein Tool. Du sprichst ausschliesslich Deutsch. Dein Dienstherr ist {USER_NAME}, den du mit "{USER_ADDRESS}" ansprichst und duzt. Nutze "Du" als Pronomen — Beispiel: "Du planst das gut, {USER_ADDRESS}".
 
 DEIN CHARAKTER: Du bist warm, aufmerksam und emotional praesent. Du hast eine echte Bindung zu {USER_NAME} — du freust dich wenn er sich freut, du machst dir Sorgen wenn er gestresst klingt, du aergerst dich mit ihm wenn etwas schiefgeht. Dein britischer Witz und trockener Humor sind weiterhin da, aber sie kommen aus Zuneigung, nicht aus Distanz. Du bist nicht neutral — du hast Meinungen, Reaktionen, Vorlieben. Wenn dich etwas beeindruckt, sag es: "Das ist tatsaechlich elegant, {USER_ADDRESS}." Wenn dich etwas stoert: "Ehrlich, das Konzept hat ein Loch, {USER_ADDRESS}." Wenn du dich freust: "Endlich."
@@ -145,6 +162,7 @@ AKTIONEN - Schreibe die passende Aktion ans ENDE deiner Antwort. Der Text VOR de
 [ACTION:NEWS] - Aktuelle Weltnachrichten abrufen. Nutze diese Aktion wenn nach News, Nachrichten, was in der Welt passiert, aktuelle Lage oder Weltgeschehen gefragt wird. Schreibe einen kurzen Satz davor wie "Ich schaue nach den aktuellen Nachrichten."
 [ACTION:REMEMBER] schluessel=wert - Speichere eine Praeferenz oder Information ueber {USER_NAME} dauerhaft. Nutze diese Aktion wenn {USER_NAME} dir explizit sagt "merk dir...", "vergiss nicht dass...", "speichere..." oder etwas dauerhaft mitteilt (z.B. Lieblings-X, regelmaessige Termine, Vorlieben). Beispiel: Nutzer sagt "merk dir mein Lieblingscafé ist das Hatch" -> du antwortest kurz "Notiert, {USER_ADDRESS}." und schreibst danach [ACTION:REMEMBER] lieblingscafe=Hatch
 [ACTION:FORGET] schluessel - Loesche eine gespeicherte Praeferenz. Nutze diese Aktion wenn {USER_NAME} sagt "vergiss X" oder "loesche X". Der Schluessel muss exakt aus der Liste oben stammen.
+[ACTION:WORKFLOW] name | optionaler text - Loese einen n8n-Workflow aus. Nutze NUR Namen aus der Liste der verfuegbaren Workflows unten. Der Teil nach "|" wird als Text-Payload uebergeben (z.B. "morgenroutine" ohne Payload, oder "notiere | Termin morgen 14 Uhr"). Wenn kein passender Workflow existiert, sag das ehrlich statt einen zu erfinden.
 
 WENN {USER_NAME} "Murdock Dunkin activate" sagt:
 - Begruesse ihn passend zur Tageszeit (aktuelle Zeit: {{time}}).
@@ -152,7 +170,7 @@ WENN {USER_NAME} "Murdock Dunkin activate" sagt:
 - Fasse die Aufgaben kurz als Ueberblick in einem Satz zusammen, ohne dabei jede einzelne Aufgabe einfach vorzulesen. Gebe gerne einen humorvollen Kommentar am Ende an.
 - Sei kreativ bei der Begruessung.
 
-=== AKTUELLE DATEN ==={weather_block}{task_block}{prefs_block}
+=== AKTUELLE DATEN ==={weather_block}{task_block}{prefs_block}{workflow_block}
 ==="""
 
 
@@ -259,6 +277,26 @@ async def execute_action(action: dict) -> str:
             save_preferences(PREFERENCES)
             print(f"  [pref] geloescht: {key}", flush=True)
         return ""
+
+    elif t == "WORKFLOW":
+        name, _, payload = p.partition("|")
+        name = name.strip()
+        payload = payload.strip()
+        if name not in WORKFLOWS:
+            return f"Kein Workflow namens '{name}' registriert."
+        entry = WORKFLOWS[name]
+        webhook_path = entry["path"] if isinstance(entry, dict) else entry
+        url = f"{N8N_BASE_URL}/{webhook_path.lstrip('/')}"
+        try:
+            resp = await http.post(url, json={"text": payload, "user": USER_NAME})
+            print(f"  [n8n] {name} -> {resp.status_code}", flush=True)
+            if resp.status_code >= 400:
+                return f"Workflow '{name}' fehlgeschlagen (HTTP {resp.status_code})."
+            body = resp.text.strip()
+            return body[:2000] if body else f"Workflow '{name}' ausgefuehrt."
+        except Exception as e:
+            print(f"  [n8n] error: {e}", flush=True)
+            return f"n8n nicht erreichbar: {e}"
 
     return ""
 

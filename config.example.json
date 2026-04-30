@@ -9,5 +9,6 @@
   "spotify_track": "spotify:track:YOUR_TRACK_ID",
   "browser_url": "https://your-website.com",
   "obsidian_inbox_path": "C:\\Users\\YOUR_USER\\path\\to\\obsidian\\inbox",
-  "apps": ["obsidian://open"]
+  "apps": ["obsidian://open"],
+  "n8n_base_url": "http://localhost:5678/webhook"
 }

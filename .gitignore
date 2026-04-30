@@ -4,4 +4,5 @@ __pycache__/
 *.pyc
 config.json
 preferences.json
+n8n/workflows.json
 scripts/vosk-model-*/
