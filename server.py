@@ -1535,7 +1535,7 @@ async def build_self_note() -> str:
         pass
     # Handlungsvorrat aus dem Systemprompt ziehen
     try:
-        static, _dyn = build_system_prompts()
+        static, _dyn, _parts = build_system_prompts()
         actions = sorted(set(re.findall(r"\[ACTION:([A-Z_]+)\]", static)))
         if actions:
             material.append("=== Aktionen ===\n" + ", ".join(actions))
@@ -6395,11 +6395,15 @@ async def _fire_outbound(trigger: str, seed: str):
     """Eine selbst-initiierte Antwort generieren + sprechen + protokollieren."""
     try:
         from anthropic import Anthropic  # already imported at top
-        sys_prompt = get_system_blocks() + (
+        # Frueher stand hier get_system_blocks() + "...", also Liste + String.
+        # Das wirft TypeError, und weil der ganze Block in try/except steckt,
+        # ist die Selbst-Initiative nie gelaufen — es stand nur eine Zeile im
+        # Log. Jetzt wird der Zusatz als eigener Block angehaengt.
+        sys_prompt = get_system_blocks() + [{"type": "text", "text":
             f"\n\nSELBST-INITIATIVE-MODUS: Du faengst gerade VON DIR AUS ein Gespraech an "
             f"({USER_NAME} hat dich nicht gefragt). Sei knapp (max 2 Saetze), warm, ohne "
             f"Anbiederung. Wenn Locke schweigt oder nur 'hm' antwortet, akzeptier das."
-        )
+        }]
         resp = await ai.messages.create(
             model="claude-haiku-4-5-20251001",
             max_tokens=200,
@@ -7410,10 +7414,11 @@ async def _fire_predictive_intervention(risk: dict):
         f"darf 'lass mich' antworten — dann akzeptier es."
     )
     try:
-        sys_prompt = get_system_blocks() + (
+        # Gleicher Fehler wie bei der Selbst-Initiative: Liste + String.
+        sys_prompt = get_system_blocks() + [{"type": "text", "text":
             "\n\nPREDICTIVE-AVOIDANCE-MODUS: Du intervenierst PROAKTIV bevor "
             f"{USER_NAME} etwas tut was er bereut. Warm, konkret, nicht belehrend."
-        )
+        }]
         resp = await ai.messages.create(
             model="claude-haiku-4-5-20251001",
             max_tokens=180,
@@ -11248,10 +11253,14 @@ Wichtig zu allen Beispielen: das ist die Tonalitaet, nicht das Vokabular. Variie
             state_block += goals_text
     except Exception as e:
         print(f"[goals-block] err: {e}", flush=True)
+    # Das Zustandsmodell bleibt BEWUSST ausserhalb von state_block. Es ist der
+    # einzige Teil hier, der im Minutentakt wechselt — jeder Eintrag fuehrt ein
+    # "vor X min" mit. Gemessen: 8 Wechsel in 75 Sekunden. Laege es im selben
+    # Block wie Merkzettel, Lessons und Salience, wuerde es deren 13000 Zeichen
+    # bei jedem Aufruf mit entwerten.
+    tom_now_block = ""
     try:
-        tom_text = tom_block()
-        if tom_text:
-            state_block += tom_text
+        tom_now_block = tom_block() or ""
     except Exception as e:
         print(f"[tom-block] err: {e}", flush=True)
 
@@ -11295,11 +11304,26 @@ Wichtig zu allen Beispielen: das ist die Tonalitaet, nicht das Vokabular. Variie
         print(f"[live-chatters-block] err: {e}", flush=True)
 
     time_block = _zeit_block()
+    # Die Einzelteile bleiben einzeln abrufbar, damit get_system_blocks()
+    # sie auf einen cachebaren und einen fluechtigen Block verteilen kann.
+    # Reihenfolge innerhalb der Gruppen bleibt wie bisher.
+    parts = {
+        "time": time_block,
+        "weather": weather_block,
+        "task": task_block,
+        "prefs": prefs_block,
+        "vault": vault_block,
+        "state": state_block,
+        "nudge": nudge_block,
+        "chat_live": chat_live_block,
+        "journal": journal_block,
+        "tom": tom_now_block,
+    }
     dynamic = f"""=== AKTUELLE DATEN ===
-{time_block}{weather_block}{task_block}{prefs_block}{vault_block}{state_block}{nudge_block}{chat_live_block}
+{time_block}{weather_block}{task_block}{prefs_block}{vault_block}{state_block}{nudge_block}{chat_live_block}{tom_now_block}
 ==={journal_block}"""
 
-    return static, dynamic
+    return static, dynamic, parts
 
 
 # Anthropic legt erst ab einer Mindestgroesse einen Prompt-Cache an; bei
@@ -11318,36 +11342,72 @@ def _system_block(text: str) -> dict:
     return block
 
 
+# Welcher Teil in welchen Block gehoert. Entschieden nach Messung: 15 Proben
+# in 75 Sekunden, gezaehlt wurde, wie oft sich jeder Teil aendert.
+#
+# STABIL — aendert sich wenn Locke oder Murdock etwas aendert, nicht von
+# selbst. Zusammen rund 31000 Zeichen, die vorher bei JEDEM Aufruf voll
+# bezahlt wurden, obwohl sie tagelang gleich bleiben.
+STABLE_PARTS = ("weather", "task", "prefs", "nudge", "state", "journal")
+# GERADE JETZT — wechselt von allein oder haengt an der konkreten Frage:
+# die Uhr, die RAG-Treffer zur Frage, der Twitch-Chat, das Zustandsmodell
+# mit seinem Minutenzaehler. Zusammen nur rund 14600 Zeichen.
+LIVE_PARTS = ("time", "vault", "chat_live", "tom")
+
+
 def get_system_blocks():
-    """Returns the system prompt as Anthropic API content blocks with cache_control
-    on the static prefix. Subsequent calls within ~5 minutes read the cached prefix
-    at ~10% of normal input price."""
-    static, dynamic = build_system_prompts()
-    persona_overlay = PERSONA_TEMPLATES.get(_voice_persona, "")
-    if persona_overlay:
-        dynamic = dynamic + persona_overlay
+    """Der Systemprompt als drei Bloecke: statisch, stabil, gerade-jetzt.
+
+    Die ersten beiden tragen cache_control, der dritte nicht. Vorher waren es
+    zwei Bloecke, und alles Dynamische lag im zweiten — 8214 Tokens, die bei
+    jeder Aeusserung voll berechnet wurden. Gemessen war davon aber nur ein
+    Bruchteil wirklich fluechtig: die Uhr, die RAG-Treffer und der
+    Minutenzaehler im Zustandsmodell. Lessons, Merkzettel, Vorlieben und
+    Aufgaben standen tagelang unveraendert daneben und wurden mitbezahlt.
+
+    Anthropic cacht nach Praefix: Block 2 aendert sich, ohne Block 1 zu
+    entwerten, weil dessen Haltepunkt davor liegt. Darum muss die
+    Reihenfolge statisch -> stabil -> fluechtig bleiben."""
+    static, _dynamic, parts = build_system_prompts()
+
+    stabil = "".join(parts.get(k, "") for k in STABLE_PARTS)
+    live = "".join(parts.get(k, "") for k in LIVE_PARTS)
+
+    # Persona- und Modus-Overlay haengen an einem Schalter, nicht an der Zeit.
+    # Sie koennten in den stabilen Block — aber ein Wechsel mitten im Gespraech
+    # wuerde dann die 31000 Zeichen darueber neu schreiben lassen. Fuer ein
+    # paar hundert Zeichen ist das der schlechtere Tausch.
+    overlay = PERSONA_TEMPLATES.get(_voice_persona, "")
     if _active_mode and _active_mode in MODE_TEMPLATES:
-        mode_overlay = MODE_TEMPLATES[_active_mode].format(USER_NAME=USER_NAME)
-        dynamic = dynamic + mode_overlay
-    # Rough size log — useful when tuning slim mode. ~4 chars per token avg.
+        overlay += MODE_TEMPLATES[_active_mode].format(USER_NAME=USER_NAME)
+
+    stabil_text = ("=== WAS SICH SELTEN AENDERT ===" + stabil) if stabil.strip() else ""
+    live_text = "=== GERADE JETZT ===" + live + overlay
+
     if not get_system_blocks._logged_size:
         get_system_blocks._logged_size = True
-        s_chars, d_chars = len(static), len(dynamic)
         print(
-            f"[murdock] system prompt: static={s_chars} chars (~{s_chars//4} tok, cached) | "
-            f"dynamic={d_chars} chars (~{d_chars//4} tok, per-call)", flush=True
+            f"[murdock] system prompt: statisch={len(static)} Zeichen "
+            f"(~{len(static)//4} tok, gecacht) | stabil={len(stabil_text)} Zeichen "
+            f"(~{len(stabil_text)//4} tok, gecacht) | jetzt={len(live_text)} Zeichen "
+            f"(~{len(live_text)//4} tok, pro Aufruf)", flush=True
         )
-    return [
-        {"type": "text", "text": static, "cache_control": {"type": "ephemeral"}},
-        {"type": "text", "text": dynamic},
-    ]
+
+    bloecke = [{"type": "text", "text": static,
+                "cache_control": {"type": "ephemeral"}}]
+    if stabil_text:
+        # _system_block setzt den Marker nur, wenn der Block die
+        # Mindestgroesse erreicht — darunter legt die API keinen Cache an.
+        bloecke.append(_system_block(stabil_text))
+    bloecke.append({"type": "text", "text": live_text})
+    return bloecke
 get_system_blocks._logged_size = False
 
 
 def get_local_system_prompt() -> str:
     """Slim prompt for the local Ollama model — character only, no actions.
     Local handles smalltalk; anything action-shaped routes to cloud."""
-    _, dynamic = build_system_prompts()
+    _, dynamic, _parts = build_system_prompts()
     return (
         f"Du bist Murdock Dunkin, der persoenliche KI-Assistent von {USER_NAME}. Sprichst ausschliesslich Deutsch. "
         f"Sprichst {USER_NAME} mit \"{USER_ADDRESS}\" an, duzt ihn. "
