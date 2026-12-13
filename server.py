@@ -11352,7 +11352,17 @@ STABLE_PARTS = ("weather", "task", "prefs", "nudge", "state", "journal")
 # GERADE JETZT — wechselt von allein oder haengt an der konkreten Frage:
 # die Uhr, die RAG-Treffer zur Frage, der Twitch-Chat, das Zustandsmodell
 # mit seinem Minutenzaehler. Zusammen nur rund 14600 Zeichen.
-LIVE_PARTS = ("time", "vault", "chat_live", "tom")
+#
+# Die Reihenfolge hier ist nicht egal, das hat ein Test gezeigt. Stand das
+# Zustandsmodell am Schluss, also direkt vor der Frage, hat Murdock es auf
+# "Was ist gerade im Vordergrund?" einfach vorgelesen ("cognitive load ist
+# hoch, 227 recent actions") statt das Fenster nachzusehen — obwohl der Block
+# selbst sagt, man duerfe ihn nie als Fakt zitieren. Vor der Aufteilung lag er
+# in der Mitte und die Lessons am Ende; die rutschten durch das Umsortieren in
+# den gecachten Block. Deshalb steht das Zustandsmodell jetzt vorn und die
+# RAG-Treffer zuletzt: die gehoeren inhaltlich zur Frage und ziehen die
+# Aufmerksamkeit nicht weg.
+LIVE_PARTS = ("tom", "time", "chat_live", "vault")
 
 
 def get_system_blocks():
