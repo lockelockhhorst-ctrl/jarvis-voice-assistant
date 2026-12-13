@@ -249,6 +249,94 @@ def window_verdict(title: str) -> tuple[str, str]:
     return (ALLOW, "unkritisch")
 
 
+# Der Titel reicht nicht. Ein Tab mit Online-Banking heisst oft nur
+# "Startseite", und der Browser schreibt die Seite erst nach dem Laden in
+# den Fenstertitel. Die Adressleiste verraet es dagegen sofort — pc_ui holt
+# sie ueber UI Automation.
+_URL_BLOCK_PATTERNS = [
+    # Banken und Broker
+    r"\b(sparkasse|spk-|volksbank|vb-|raiffeisen|vr-?bank|vrbank|"
+    r"commerzbank|postbank|comdirect|consorsbank|targobank|santander|"
+    r"deutsche-?bank|norisbank|hypovereinsbank|unicredit|oldenburgische|"
+    r"degussa|dkb|ing(-diba)?|n26|revolut|wise|tomorrow|bunq|solarisbank|"
+    r"traderepublic|trade-?republic|scalable|smartbroker|flatex|justtrade|"
+    r"finanzguru|outbank)\.(de|com|eu|net|at|ch)\b",
+    # Zahlungsdienste
+    r"\b(paypal|klarna|sofort|giropay|stripe|adyen|mollie|sumup|"
+    r"wirecard|skrill|neteller)\.(com|de|me)\b",
+    # Krypto
+    r"\b(binance|coinbase|kraken|bitpanda|bitstamp|crypto|kucoin|bybit|"
+    r"blockchain|metamask|ledger|trezor)\.(com|io|de|info)\b",
+    # Passwortmanager im Web
+    r"\b(vault\.bitwarden|my\.1password|lastpass|dashlane|nordpass|"
+    r"keeper(security)?|passwordstate)\b",
+    # Anmelde- und Kontoseiten, egal auf welcher Domain
+    r"/(login|signin|sign-?in|logon|anmelden|anmeldung|auth|oauth|sso|"
+    r"session/new|account/login|passwor[dt]|kennwort|reset-?passwor[dt]|"
+    r"zwei-?faktor|two-?factor|2fa|mfa|verify|verifizier)\b",
+    r"\b(accounts\.google|login\.microsoftonline|login\.live|"
+    r"appleid\.apple|id\.apple|signin\.aws|auth0\.com|okta\.com|"
+    r"login\.yahoo|secure\.)\b",
+    # Banking- und Zahlungspfade
+    r"/(banking|onlinebanking|online-?banking|ebanking|brokerage|depot|"
+    r"konto|kontoauszug|umsaetze|ueberweisung|zahlung|payment|checkout|"
+    r"billing|rechnung|kreditkarte|tan)\b",
+    r"\b(photo-?tan|push-?tan|chip-?tan)\b",
+]
+_URL_BLOCK_RE = re.compile("|".join(_URL_BLOCK_PATTERNS), re.IGNORECASE)
+
+
+def url_verdict(url: str) -> tuple[str, str]:
+    """Darf Murdock auf dieser Seite tippen, klicken oder hinsehen?
+    Eine leere Adresse heisst nur, dass es kein Browserfenster ist."""
+    u = (url or "").strip()
+    if not u:
+        return (ALLOW, "keine Adresse")
+    m = _URL_BLOCK_RE.search(u)
+    if m:
+        return (DENY, f"die Seite sieht nach Anmeldung oder Bankgeschaeft aus "
+                      f"({m.group(0)[:40]}) — da fasse ich nichts an")
+    return (ALLOW, "unkritisch")
+
+
+def text_verdict(text: str) -> tuple[str, str]:
+    """Beurteilt einen einzelnen Namen oder Feldinhalt — einen Tabtitel,
+    eine Schaltflaechenbeschriftung, den Inhalt eines Textfelds.
+
+    Noetig, weil der Fenster-Waechter nur den Fenstertitel sieht. Ein
+    Notepad heisst harmlos und hat trotzdem einen Tab "Melden Sie sich im
+    Online-Banking an"; genau so ist das hier aufgefallen."""
+    t = (text or "").strip()
+    if not t:
+        return (ALLOW, "leer")
+    verdict, grund = window_verdict(t)
+    if verdict != ALLOW:
+        return (verdict, grund)
+    m = _SECRET_RE.search(t)
+    if m:
+        return (DENY, f"enthaelt Passwortmaterial ({m.group(0)[:30]})")
+    m = _BANKING_RE.search(t)
+    if m:
+        return (DENY, f"enthaelt Bankdaten ({m.group(0)[:30]})")
+    return url_verdict(t)
+
+
+def mask_element(text: str) -> str:
+    """Name oder Inhalt fuer Ausgaben."""
+    verdict, _ = text_verdict(text)
+    return text if verdict == ALLOW else "(geschuetzter Inhalt)"
+
+
+def mask_url(url: str) -> str:
+    """Adresse fuer Ausgaben: gesperrte werden nur als Host genannt, nie
+    mit Pfad und Parametern."""
+    verdict, _ = url_verdict(url)
+    if verdict == ALLOW:
+        return url
+    host = re.sub(r"^[a-z]+://", "", (url or "").strip()).split("/")[0]
+    return f"(geschuetzte Seite auf {host[:40]})" if host else "(geschuetzte Seite)"
+
+
 def mask_title(title: str) -> str:
     """Titel fuer Ausgaben. Gesperrte Fenster werden nicht benannt, damit
     nicht schon die Liste verraet, was offen ist."""
@@ -436,6 +524,32 @@ def self_check() -> list[tuple[str, str, str]]:
         got, _grund = window_verdict(titel)
         if got != erwartet:
             fehler.append((f"[Fenster] {titel}", erwartet, got))
+
+    adressen = [
+        # gesperrt
+        ("https://www.sparkasse.de/onlinebanking", DENY),
+        ("https://banking.dkb.de/konto/umsaetze", DENY),
+        ("https://www.paypal.com/myaccount/transfer", DENY),
+        ("https://accounts.google.com/signin/v2", DENY),
+        ("https://github.com/login?return_to=%2Fdashboard", DENY),
+        ("https://vault.bitwarden.com/#/vault", DENY),
+        ("https://shop.example.de/checkout/zahlung", DENY),
+        ("https://www.n26.com/de-de", DENY),
+        ("https://binance.com/de/trade", DENY),
+        ("https://beliebig.de/account/login", DENY),
+        # erlaubt
+        ("https://www.twitch.tv/lockelockhorst", ALLOW),
+        ("https://github.com/lockelockhhorst-ctrl/jarvis-voice-assistant", ALLOW),
+        ("https://de.wikipedia.org/wiki/Sparkassen-Finanzgruppe", ALLOW),
+        ("https://funkstatus.de/spielen/?stadt=c_50.875", ALLOW),
+        ("https://www.youtube.com/watch?v=abc", ALLOW),
+        ("https://docs.python.org/3/library/ctypes.html", ALLOW),
+        ("", ALLOW),
+    ]
+    for url, erwartet in adressen:
+        got, _grund = url_verdict(url)
+        if got != erwartet:
+            fehler.append((f"[Adresse] {url}", erwartet, got))
     return fehler
 
 

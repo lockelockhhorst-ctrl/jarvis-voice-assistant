@@ -163,12 +163,27 @@ def _title_of(hwnd) -> str:
 
 
 def active_window() -> dict:
-    """Welches Fenster ist gerade vorne? Liefert Titel und Freigabe."""
+    """Welches Fenster ist gerade vorne? Liefert Titel, Adresse und Freigabe.
+
+    Der Titel allein genuegt nicht: ein Online-Banking in einem Tab namens
+    "Startseite" wuerde durchrutschen. Bei Browserfenstern kommt deshalb
+    die Adressleiste dazu, die pc_ui ueber UI Automation liest. Der Import
+    liegt in der Funktion, weil pc_ui umgekehrt pc_desktop braucht."""
     hwnd = user32.GetForegroundWindow()
     title = _title_of(hwnd)
     verdict, reason = pc_control.window_verdict(title)
-    return {"hwnd": hwnd, "title": title, "verdict": verdict,
-            "reason": reason, "safe_title": pc_control.mask_title(title)}
+    url = ""
+    if verdict == pc_control.ALLOW:
+        try:
+            import pc_ui
+            url = pc_ui.browser_url(hwnd)
+        except Exception:
+            url = ""
+        if url:
+            verdict, reason = pc_control.url_verdict(url)
+    return {"hwnd": hwnd, "title": title, "url": url, "verdict": verdict,
+            "reason": reason, "safe_title": pc_control.mask_title(title),
+            "safe_url": pc_control.mask_url(url)}
 
 
 def guard(what: str = "das") -> dict | None:
@@ -232,7 +247,9 @@ def window_action(action: str, query: str = "") -> dict:
     act = (action or "").strip().lower()
     if act in ("aktiv", "active", "welches"):
         win = active_window()
-        return {"ok": True, "out": f"Vorne ist: {win['safe_title'] or '(ohne Titel)'}"}
+        zusatz = f" ({win['safe_url']})" if win["url"] else ""
+        return {"ok": True,
+                "out": f"Vorne ist: {win['safe_title'] or '(ohne Titel)'}{zusatz}"}
     if act in ("liste", "list", "alle"):
         return list_windows()
 
@@ -243,6 +260,14 @@ def window_action(action: str, query: str = "") -> dict:
         return {"ok": False, "out": f"Kein Fenster gefunden, das \"{query}\" im Titel hat."}
 
     verdict, reason = pc_control.window_verdict(title)
+    if verdict == pc_control.ALLOW:
+        try:
+            import pc_ui
+            url = pc_ui.browser_url(hwnd)
+        except Exception:
+            url = ""
+        if url:
+            verdict, reason = pc_control.url_verdict(url)
     if verdict != pc_control.ALLOW:
         return {"ok": False, "blocked": True,
                 "out": f"Nein — {reason}. Das Fenster fasse ich nicht an."}
@@ -563,6 +588,18 @@ def self_check() -> list[str]:
 
     if pc_control.mask_title("Bitwarden") != "(geschuetztes Fenster)":
         fehler.append("mask_title verraet einen gesperrten Titel")
+
+    for url, erwartet_v in (("https://banking.dkb.de/konto", pc_control.DENY),
+                            ("https://github.com/login", pc_control.DENY),
+                            ("https://www.twitch.tv/lockelockhorst",
+                             pc_control.ALLOW)):
+        got, _ = pc_control.url_verdict(url)
+        if got != erwartet_v:
+            fehler.append(f"Adressurteil {url!r}: {got}, erwartet {erwartet_v}")
+    if "dkb.de" not in pc_control.mask_url("https://banking.dkb.de/konto/geheim"):
+        fehler.append("mask_url nennt den Host nicht")
+    if "geheim" in pc_control.mask_url("https://banking.dkb.de/konto/geheim"):
+        fehler.append("mask_url verraet den Pfad einer gesperrten Adresse")
 
     for res, label in ((press_keys("gibtsnicht"), "unbekannte Taste"),
                        (click("hochkant"), "unbekannte Maustaste"),

@@ -261,6 +261,7 @@ app = FastAPI()
 import browser_tools
 import pc_control
 import pc_desktop
+import pc_ui
 import screen_capture
 
 
@@ -10761,6 +10762,19 @@ Alles oben laeuft ueber die Kommandozeile. Das Folgende ist fuer das, was man so
 [ACTION:PC_POWER] <sperren|schlafen|neustart|herunterfahren|abbrechen> - Rechner sperren, schlafen legen, neu starten oder runterfahren. Neustart und Herunterfahren laufen mit 20 Sekunden Vorlauf und kommen als Rueckfrage zurueck; mit "abbrechen" stoppst du einen laufenden Countdown. Beispiele:
   - "Sperr den Rechner" -> "[ACTION:PC_POWER] sperren"
   - "Fahr den PC runter" -> "Sicher? [ACTION:PC_POWER] herunterfahren"
+
+--- Knoepfe und Felder beim Namen nennen ---
+Rate NIE Koordinaten fuer PC_CLICK. Wenn du etwas Bestimmtes anklicken willst, frag erst mit PC_ELEMENTS, was es im Fenster gibt, und klick dann mit PC_UI_CLICK auf den Namen. Das ist auch zuverlaessiger als ein Pixelklick, weil sich Fenster verschieben.
+
+[ACTION:PC_ELEMENTS] [fenstertitel] - Listet die bedienbaren Elemente mit Typ und Namen, bei Textfeldern auch den Inhalt. Ohne Titel das aktive Fenster. Beispiele:
+  - "Was kann ich hier anklicken?" -> "[ACTION:PC_ELEMENTS]"
+  - "Was hat das OBS-Fenster fuer Knoepfe?" -> "[ACTION:PC_ELEMENTS] OBS"
+[ACTION:PC_UI_CLICK] <name> - Klickt das Element mit diesem Namen. Der Name muss nicht exakt stimmen, Teiltreffer reichen. Beispiele:
+  - "Klick auf Speichern" -> "[ACTION:PC_UI_CLICK] Speichern"
+  - "Druck auf Aufnahme starten" -> "[ACTION:PC_UI_CLICK] Aufnahme starten"
+[ACTION:PC_UI_READ] [name] - Liest zurueck, was in einem Feld steht. Ohne Namen das Feld, in dem der Cursor gerade sitzt. Nutze das nach PC_TYPE, um zu pruefen, ob dein Diktat angekommen ist — du tippst sonst blind. Beispiele:
+  - "Steht das jetzt da drin?" -> "[ACTION:PC_UI_READ]"
+  - "Was steht im Betreff?" -> "[ACTION:PC_UI_READ] Betreff"
 [ACTION:STREAM_SYNC] - Holt die vergangenen Sendungen von Twitch und legt fuer jede eine Notiz unter Stream-VODs/ an, die noch keine hat: Titel, Dauer, Clips, Verweis auf die Tagesnotiz. Laeuft nachts eh mit. Nutze wenn {USER_NAME} fragt "hast du den Stream von gestern" oder nach alten Sendungen sucht.
 [ACTION:KALENDER] - Liest die Termine aus 'Termine.md' im Vault (Format: 2026-08-30 14:00 | Titel) und, falls konfiguriert, aus einer ICS-Adresse, und legt sie im Kalender-Cache ab. Damit weiss Murdock, was ansteht. Nutze nach dem Eintragen neuer Termine oder wenn {USER_NAME} fragt "was steht an".
 [ACTION:UEBER_DICH] - Baut deine Selbstbeschreibung neu: was du bist, was du kannst, wie du aufgebaut bist, was zuletzt dazugekommen ist — aus Quelltext und Projektunterlagen. Landet in Murdock Development/Ueber Murdock.md. Nutze wenn {USER_NAME} fragt "was kannst du eigentlich alles" oder "wie funktionierst du".
@@ -14328,6 +14342,37 @@ async def pc_power(payload: str) -> str:
     return await pc_run(cmd, kind="power")
 
 
+def pc_elements(payload: str = "") -> str:
+    """PC_ELEMENTS: welche Knoepfe und Felder hat das Fenster? Mit Titel
+    ein bestimmtes, ohne das aktive."""
+    def lauf():
+        hwnd = None
+        titel = (payload or "").strip()
+        if titel:
+            hwnd, _t = pc_desktop.find_window(titel)
+            if not hwnd:
+                return {"ok": False,
+                        "out": f"Kein Fenster mit \"{titel}\" im Titel."}
+        return pc_ui.elements(hwnd, limit=40)
+    return _pc_desk("ui_list", payload or "(aktives Fenster)", lauf)
+
+
+def pc_ui_click(payload: str) -> str:
+    if not (payload or "").strip():
+        return "Was soll ich anklicken?"
+    return _pc_desk("ui_click", payload,
+                    lambda: pc_ui.click_element(payload.strip()))
+
+
+def pc_ui_read(payload: str = "") -> str:
+    """Ohne Payload: was steht im Feld mit dem Cursor. Mit Payload: der
+    Inhalt eines benannten Elements."""
+    name = (payload or "").strip()
+    if name:
+        return _pc_desk("ui_read", name, lambda: pc_ui.read_element(name))
+    return _pc_desk("ui_read", "(Fokus)", pc_ui.read_focused)
+
+
 def pc_screen_guard() -> str | None:
     """Vor jedem Blick auf den Schirm: liegt da gerade ein Passwort- oder
     Bankfenster vorne? Dann wird nicht geschaut. Gilt fuer SCREEN und fuer
@@ -15376,6 +15421,15 @@ async def execute_action(action: dict) -> str:
 
     elif t == "PC_POWER":
         return await pc_power(p)
+
+    elif t == "PC_ELEMENTS":
+        return pc_elements(p)
+
+    elif t == "PC_UI_CLICK":
+        return pc_ui_click(p)
+
+    elif t == "PC_UI_READ":
+        return pc_ui_read(p)
 
     elif t == "PC_LOG":
         try:
