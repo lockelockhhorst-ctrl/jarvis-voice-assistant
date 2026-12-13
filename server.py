@@ -260,6 +260,7 @@ app = FastAPI()
 
 import browser_tools
 import pc_control
+import pc_desktop
 import screen_capture
 
 
@@ -10727,6 +10728,39 @@ AKTIONEN - Schreibe die passende Aktion ans ENDE deiner Antwort. Der Text VOR de
 [ACTION:PC_WRITE] <pfad> | <inhalt> - Schreibt eine Textdatei. Ordner werden angelegt. Nutze das fuer Notizen, Skripte, Konfigurationen ausserhalb des Vaults — im Vault nimm VAULT_EDIT oder ATOMIC_NOTE.
 [ACTION:PC_APP] <programm oder datei> - Startet ein Programm oder oeffnet eine Datei mit der Standard-Anwendung. Beispiel: [ACTION:PC_APP] obs64 oder [ACTION:PC_APP] C:/Users/pasca/Documents/plan.pdf
 [ACTION:PC_LOG] [anzahl] - Zeigt, was du am Rechner gemacht hast, inklusive der abgelehnten Versuche. Nutze wenn {USER_NAME} fragt "was hast du am PC angefasst".
+
+--- Den Rechner per Hand bedienen ---
+Alles oben laeuft ueber die Kommandozeile. Das Folgende ist fuer das, was man sonst klickt. Vor jeder Eingabe schaut die Sperre nach, welches Fenster gerade vorne ist: in Passwortmanagern, Anmelde- und 2FA-Fenstern, Windows-Sicherheitsdialogen, Banking und Wallets tippst, klickst und scrollst du nicht und siehst auch nicht hin. Das ist im Code verdrahtet, nicht hier — du bekommst dann eine Absage zurueck und sagst {USER_NAME}, dass er das selbst machen muss. Schlag keine Umwege vor.
+
+[ACTION:PC_WINDOW] <befehl> [| <titel>] - Fenster steuern. Befehle: liste (alle offenen), aktiv (welches ist vorne), focus, min, max, restore, close. Beispiele:
+  - "Welche Fenster hab ich offen?" -> "[ACTION:PC_WINDOW] liste"
+  - "Hol mir Obsidian nach vorne" -> "[ACTION:PC_WINDOW] focus | Obsidian"
+  - "Mach den Browser weg" -> "[ACTION:PC_WINDOW] min | Chrome"
+  - "Schliess das Discord-Fenster" -> "[ACTION:PC_WINDOW] close | Discord"
+[ACTION:PC_TYPE] <text> - Tippt Text ins aktive Fenster, Umlaute inklusive. Fuer Diktieren. Hol das Zielfenster vorher mit PC_WINDOW focus nach vorne. Beispiel:
+  - "Schreib in den Editor: Termin Montag verschoben" -> "[ACTION:PC_TYPE] Termin Montag verschoben"
+[ACTION:PC_KEY] <kombination> - Tastenkombination, mehrere nacheinander mit Komma. Namen deutsch oder englisch: strg, alt, shift, win, enter, entf, esc, tab, f1-f12, pos1, ende, bildauf, bildab, hoch, runter, links, rechts. Beispiele:
+  - "Speicher das" -> "[ACTION:PC_KEY] strg+s"
+  - "Alles markieren und loeschen" -> "[ACTION:PC_KEY] strg+a, entf"
+  - "Vollbild" -> "[ACTION:PC_KEY] f11"
+  - "Zeig mir den Desktop" -> "[ACTION:PC_KEY] win+d"
+[ACTION:PC_CLICK] [links|rechts|mitte|doppel] [x y] - Mausklick, ohne Koordinaten an der aktuellen Position. Koordinaten nur nennen, wenn du sie aus einem SCREEN wirklich kennst — rate nicht. Beispiele:
+  - "Rechtsklick hier" -> "[ACTION:PC_CLICK] rechts"
+  - "Doppelklick" -> "[ACTION:PC_CLICK] doppel"
+[ACTION:PC_SCROLL] <richtung> [anzahl] - runter, hoch, links, rechts. Default 3. Beispiel:
+  - "Scroll mal weiter runter" -> "[ACTION:PC_SCROLL] runter 5"
+[ACTION:PC_VOLUME] <lauter|leiser|stumm|zahl> - Lautstaerke. Eine Zahl 0-100 setzt absolut. Beispiele:
+  - "Mach leiser" -> "[ACTION:PC_VOLUME] leiser"
+  - "Stell auf 30 Prozent" -> "[ACTION:PC_VOLUME] 30"
+  - "Ton aus" -> "[ACTION:PC_VOLUME] stumm"
+[ACTION:PC_MEDIA] <play|pause|stop|next|zurueck> - Medientasten, wirkt auf das, was gerade spielt. Beispiel:
+  - "Naechster Song" -> "[ACTION:PC_MEDIA] next"
+[ACTION:PC_CLIP] lesen | schreiben <text> - Zwischenablage. Beim Lesen wird alles herausgefiltert, was nach Zugangsdaten aussieht, und bei einem Passwort- oder Bankfenster im Vordergrund liest du sie gar nicht. Beispiele:
+  - "Was hab ich kopiert?" -> "[ACTION:PC_CLIP] lesen"
+  - "Kopier mir die Adresse" -> "[ACTION:PC_CLIP] schreiben Marktplatz 3, 57234 Wilnsdorf"
+[ACTION:PC_POWER] <sperren|schlafen|neustart|herunterfahren|abbrechen> - Rechner sperren, schlafen legen, neu starten oder runterfahren. Neustart und Herunterfahren laufen mit 20 Sekunden Vorlauf und kommen als Rueckfrage zurueck; mit "abbrechen" stoppst du einen laufenden Countdown. Beispiele:
+  - "Sperr den Rechner" -> "[ACTION:PC_POWER] sperren"
+  - "Fahr den PC runter" -> "Sicher? [ACTION:PC_POWER] herunterfahren"
 [ACTION:STREAM_SYNC] - Holt die vergangenen Sendungen von Twitch und legt fuer jede eine Notiz unter Stream-VODs/ an, die noch keine hat: Titel, Dauer, Clips, Verweis auf die Tagesnotiz. Laeuft nachts eh mit. Nutze wenn {USER_NAME} fragt "hast du den Stream von gestern" oder nach alten Sendungen sucht.
 [ACTION:KALENDER] - Liest die Termine aus 'Termine.md' im Vault (Format: 2026-08-30 14:00 | Titel) und, falls konfiguriert, aus einer ICS-Adresse, und legt sie im Kalender-Cache ab. Damit weiss Murdock, was ansteht. Nutze nach dem Eintragen neuer Termine oder wenn {USER_NAME} fragt "was steht an".
 [ACTION:UEBER_DICH] - Baut deine Selbstbeschreibung neu: was du bist, was du kannst, wie du aufgebaut bist, was zuletzt dazugekommen ist — aus Quelltext und Projektunterlagen. Landet in Murdock Development/Ueber Murdock.md. Nutze wenn {USER_NAME} fragt "was kannst du eigentlich alles" oder "wie funktionierst du".
@@ -13784,6 +13818,11 @@ async def _screen_watch_loop():
             return
         if not ws_clients or _paused:
             continue
+        # Mitschauen heisst auch: wegschauen, wenn gerade ein Passwort- oder
+        # Bankfenster vorne liegt. Kein Bild, kein Diff, kein Vision-Call.
+        if pc_screen_guard():
+            prev_img = None
+            continue
         try:
             # Single-monitor capture is enough as a change-detector; we use the
             # primary monitor here. describe_screen() (full multi-monitor) only
@@ -14178,6 +14217,130 @@ def pc_app(name: str) -> str:
     return res["out"]
 
 
+def _pc_desk(kind: str, payload: str, fn) -> str:
+    """Fuehrt eine Desktop-Aktion aus und protokolliert sie wie jede andere
+    PC-Aktion. Den Fenster-Waechter bringt pc_desktop selbst mit — hier wird
+    nur sein Urteil ins Protokoll uebernommen."""
+    if not PC_ENABLED:
+        return "PC-Steuerung ist in der Config aus."
+    try:
+        res = fn()
+    except Exception as e:
+        _pc_log(kind, payload, "deny", f"Fehler: {e}")
+        return f"Ging nicht: {e}"
+    verdict = "deny" if res.get("blocked") else ("allow" if res.get("ok") else "allow")
+    _pc_log(kind, payload, verdict, res.get("out", "")[:120] if res.get("blocked") else "")
+    return res.get("out", "(keine Rueckmeldung)")
+
+
+def pc_window(payload: str) -> str:
+    """PC_WINDOW: liste | aktiv | focus <titel> | min/max/restore/close <titel>"""
+    teile = [x.strip() for x in (payload or "").split("|", 1)]
+    befehl = teile[0] if teile else ""
+    titel = teile[1] if len(teile) > 1 else ""
+    if not titel and " " in befehl:
+        # "focus obsidian" ohne Trennstrich ist der natuerlichere Satz.
+        befehl, titel = befehl.split(" ", 1)
+    return _pc_desk("window", payload,
+                    lambda: pc_desktop.window_action(befehl, titel.strip()))
+
+
+def pc_type(payload: str) -> str:
+    return _pc_desk("type", f"{len(payload or '')} Zeichen",
+                    lambda: pc_desktop.type_text(payload))
+
+
+def pc_key(payload: str) -> str:
+    return _pc_desk("key", payload, lambda: pc_desktop.press_keys(payload))
+
+
+def pc_click(payload: str) -> str:
+    """PC_CLICK: [links|rechts|mitte|doppel] [x y]"""
+    teile = (payload or "links").split()
+    taste, x, y = "left", None, None
+    zahlen = [t for t in teile if t.lstrip("-").isdigit()]
+    woerter = [t for t in teile if not t.lstrip("-").isdigit()]
+    if woerter:
+        taste = woerter[0]
+    if len(zahlen) >= 2:
+        x, y = int(zahlen[0]), int(zahlen[1])
+    return _pc_desk("click", payload,
+                    lambda: pc_desktop.click(taste, x, y))
+
+
+def pc_scroll(payload: str) -> str:
+    teile = (payload or "runter").split()
+    richtung = teile[0] if teile else "runter"
+    menge = next((int(t) for t in teile if t.isdigit()), 3)
+    return _pc_desk("scroll", payload,
+                    lambda: pc_desktop.scroll(richtung, menge))
+
+
+def pc_volume(payload: str) -> str:
+    return _pc_desk("volume", payload, lambda: pc_desktop.volume(payload))
+
+
+def pc_media(payload: str) -> str:
+    return _pc_desk("media", payload, lambda: pc_desktop.media(payload))
+
+
+def pc_clip(payload: str) -> str:
+    """PC_CLIP: lesen | schreiben <text>"""
+    p = (payload or "lesen").strip()
+    low = p.lower()
+    if low in ("lesen", "read", "was ist drin", ""):
+        return _pc_desk("clip_read", "lesen", pc_desktop.clipboard_read)
+    for pre in ("schreiben", "write", "setzen"):
+        if low.startswith(pre):
+            text = p[len(pre):].lstrip(" :|")
+            return _pc_desk("clip_write", f"{len(text)} Zeichen",
+                            lambda: pc_desktop.clipboard_write(text))
+    return _pc_desk("clip_write", f"{len(p)} Zeichen",
+                    lambda: pc_desktop.clipboard_write(p))
+
+
+_PC_POWER = {
+    "lock": ("rundll32.exe user32.dll,LockWorkStation", "Gesperrt."),
+    "sperren": ("rundll32.exe user32.dll,LockWorkStation", "Gesperrt."),
+    "sleep": ("rundll32.exe powrprof.dll,SetSuspendState 0,1,0", "Schlafen gelegt."),
+    "schlafen": ("rundll32.exe powrprof.dll,SetSuspendState 0,1,0", "Schlafen gelegt."),
+    "standby": ("rundll32.exe powrprof.dll,SetSuspendState 0,1,0", "Schlafen gelegt."),
+    "restart": ("shutdown /r /t 20", "Neustart in 20 Sekunden."),
+    "neustart": ("shutdown /r /t 20", "Neustart in 20 Sekunden."),
+    "shutdown": ("shutdown /s /t 20", "Faehrt in 20 Sekunden runter."),
+    "herunterfahren": ("shutdown /s /t 20", "Faehrt in 20 Sekunden runter."),
+    "aus": ("shutdown /s /t 20", "Faehrt in 20 Sekunden runter."),
+    "abbrechen": ("shutdown /a", "Abgebrochen."),
+    "stop": ("shutdown /a", "Abgebrochen."),
+}
+
+
+async def pc_power(payload: str) -> str:
+    """PC_POWER: sperren | schlafen | neustart | herunterfahren | abbrechen.
+    Laeuft bewusst ueber pc_run, damit Neustart und Herunterfahren durch
+    dieselbe Rueckfrage gehen wie jeder andere Systemeingriff."""
+    p = (payload or "").strip().lower()
+    eintrag = _PC_POWER.get(p)
+    if not eintrag:
+        return ("Geht: sperren, schlafen, neustart, herunterfahren, "
+                "abbrechen")
+    cmd, _antwort = eintrag
+    return await pc_run(cmd, kind="power")
+
+
+def pc_screen_guard() -> str | None:
+    """Vor jedem Blick auf den Schirm: liegt da gerade ein Passwort- oder
+    Bankfenster vorne? Dann wird nicht geschaut. Gilt fuer SCREEN und fuer
+    das Mitschauen im Hintergrund."""
+    try:
+        win = pc_desktop.active_window()
+    except Exception:
+        return None
+    if win["verdict"] != pc_control.ALLOW:
+        return win["reason"]
+    return None
+
+
 def pc_log_report(limit: int = 15) -> str:
     try:
         with _db_lock:
@@ -14221,6 +14384,10 @@ async def execute_action(action: dict) -> str:
         return f"Geoeffnet: {p}"
 
     elif t == "SCREEN":
+        grund = pc_screen_guard()
+        if grund:
+            _pc_log("screen", "Bildschirm ansehen", "deny", grund)
+            return f"Da gucke ich nicht hin — {grund}."
         return await screen_capture.describe_screen(ai)
 
     elif t == "NEWS":
@@ -15182,6 +15349,33 @@ async def execute_action(action: dict) -> str:
 
     elif t == "PC_APP":
         return pc_app(p)
+
+    elif t == "PC_WINDOW":
+        return pc_window(p)
+
+    elif t == "PC_TYPE":
+        return pc_type(p)
+
+    elif t == "PC_KEY":
+        return pc_key(p)
+
+    elif t == "PC_CLICK":
+        return pc_click(p)
+
+    elif t == "PC_SCROLL":
+        return pc_scroll(p)
+
+    elif t == "PC_VOLUME":
+        return pc_volume(p)
+
+    elif t == "PC_MEDIA":
+        return pc_media(p)
+
+    elif t == "PC_CLIP":
+        return pc_clip(p)
+
+    elif t == "PC_POWER":
+        return await pc_power(p)
 
     elif t == "PC_LOG":
         try:

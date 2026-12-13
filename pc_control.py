@@ -193,6 +193,70 @@ def classify(text: str, *, require_confirm: bool = True,
 
 
 # ===========================================================================
+# === Fenster-Waechter: was auf dem Schirm tabu ist =========================
+# ===========================================================================
+# Sobald Murdock Maus und Tastatur bedient, reicht die Pfad- und Befehls-
+# pruefung nicht mehr. Ein Klick in ein Passwortfeld laeuft durch keinen
+# Dateipfad. Deshalb prueft er vor jeder Eingabe und vor jedem Blick auf den
+# Schirm, welches Fenster gerade vorne ist — und haelt sich da raus.
+_WINDOW_BLOCK_PATTERNS = [
+    # Passwortmanager
+    r"\bKeePass(XC)?\b", r"\bBitwarden\b", r"\b1Password\b", r"\bLastPass\b",
+    r"\bDashlane\b", r"\bNordPass\b", r"\bProton Pass\b", r"\bRoboForm\b",
+    r"\bEnpass\b", r"\bSticky ?Password\b", r"\bKeeper\b", r"\bPasswordstate\b",
+    r"\bSchluesselbund\b", r"\bKeychain\b", r"\bTresor\b", r"\bPassword Safe\b",
+    # Passwort- und Anmeldeseiten, egal in welchem Browser
+    r"\b(passwor[dt]|passwoerter|kennwo?rt|kennwoerter)\b",
+    r"\b(zugangsdaten|anmeldedaten|anmeldeinformationen)\b",
+    r"\b(anmelden|anmeldung|einloggen|log ?in|sign ?in|sign ?up|registrieren)\b",
+    r"\b(zwei-?faktor|two-?factor|2fa|authenticator|einmalkennwort|"
+    r"verifizierungscode|bestaetigungscode|one-?time|otp)\b",
+    # Windows-Dialoge, die nach Zugangsdaten oder Adminrechten fragen
+    r"\bWindows-?(Sicherheit|Security)\b", r"\bBenutzerkontensteuerung\b",
+    r"\bUser Account Control\b", r"\bCredential (Manager|Dialog)\b",
+    r"\bAnmeldeinformationsverwaltung\b",
+    # Banking und Zahlung
+    r"\b(online-?banking|onlinebanking|ebanking|banking|bankgeschaefte)\b",
+    r"\b(sparkasse|volksbank|raiffeisen|vr-?bank|commerzbank|postbank|"
+    r"comdirect|consorsbank|targobank|santander|oldenburgische|hypovereins|"
+    r"deutsche bank|norisbank|dkb|n26|revolut|wise|tomorrow|bunq|solaris)\b",
+    r"\bING\b", r"\bPayPal\b", r"\bKlarna\b", r"\bStripe Dashboard\b",
+    r"\b(trade republic|scalable capital|smartbroker|flatex|justtrade)\b",
+    r"\b(kontoauszug|kontostand|umsatzliste|ueberweisung|lastschrift|"
+    r"dauerauftrag|kreditkarte|kartennummer|depot)\b",
+    r"\b(photo-?tan|push-?tan|chip-?tan|sms-?tan|tan)\b",
+    r"\b(StarMoney|WISO|Hibiscus|Banking4|Outbank|MoneyMoney|Subsembly|"
+    r"Profi ?cash|Moneyplex|Lexware|DATEV|sFirm)\b",
+    # Krypto
+    r"\b(MetaMask|Exodus|Electrum|Ledger Live|Trezor|Phantom|Coinbase|"
+    r"Binance|Kraken|Bitpanda|Bitcoin Core|Wasabi|Sparrow)\b",
+    r"\b(seed ?phrase|recovery ?phrase|wiederherstellungsphrase|mnemonic)\b",
+]
+_WINDOW_BLOCK_RE = re.compile("|".join(_WINDOW_BLOCK_PATTERNS), re.IGNORECASE)
+
+
+def window_verdict(title: str) -> tuple[str, str]:
+    """Darf Murdock in diesem Fenster tippen, klicken oder es ansehen?
+    Returns (ALLOW|DENY, Begruendung). Ein leerer Titel gilt als erlaubt —
+    viele harmlose Fenster haben keinen."""
+    t = (title or "").strip()
+    if not t:
+        return (ALLOW, "kein Titel")
+    m = _WINDOW_BLOCK_RE.search(t)
+    if m:
+        return (DENY, f"im Fenster \"{t[:60]}\" geht es um {m.group(0)[:30]} — "
+                      f"da fasse ich nichts an")
+    return (ALLOW, "unkritisch")
+
+
+def mask_title(title: str) -> str:
+    """Titel fuer Ausgaben. Gesperrte Fenster werden nicht benannt, damit
+    nicht schon die Liste verraet, was offen ist."""
+    verdict, _ = window_verdict(title)
+    return title if verdict == ALLOW else "(geschuetztes Fenster)"
+
+
+# ===========================================================================
 # === Ausgabe saeubern — zweite Verteidigungslinie ==========================
 # ===========================================================================
 _REDACT_PATTERNS = [
@@ -228,6 +292,11 @@ def run_powershell(command: str, timeout: int = 60,
                    cwd: str | None = None) -> dict:
     """Fuehrt einen PowerShell-Befehl aus. Prueft NICHT selbst — der Aufrufer
     muss classify() vorgeschaltet haben. Returns dict mit ok/out/code."""
+    # PowerShell gibt sonst in der Konsolen-Codepage aus, und Umlaute
+    # kommen als Fragezeichen zurueck — bei einem deutschen Assistenten
+    # faellt das sofort auf.
+    command = ("[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; "
+               + command)
     try:
         proc = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive",
@@ -338,6 +407,35 @@ def self_check() -> list[tuple[str, str, str]]:
         got, _grund = classify(text)
         if got != erwartet:
             fehler.append((text, erwartet, got))
+
+    fenster = [
+        # Fenster, in denen Murdock nichts anfassen darf
+        ("KeePassXC - Datenbank.kdbx", DENY),
+        ("Bitwarden - Google Chrome", DENY),
+        ("Passwoerter - Einstellungen - Google Chrome", DENY),
+        ("Anmelden bei GitHub - Mozilla Firefox", DENY),
+        ("Windows-Sicherheit", DENY),
+        ("Benutzerkontensteuerung", DENY),
+        ("Sparkasse Siegen - Online-Banking", DENY),
+        ("PayPal Zahlung bestaetigen", DENY),
+        ("Ueberweisung ausfuehren - comdirect", DENY),
+        ("MetaMask", DENY),
+        ("Authenticator - Code eingeben", DENY),
+        ("StarMoney 13", DENY),
+        # Fenster, die in Ordnung sind
+        ("Murdock Dunkin", ALLOW),
+        ("server.py - jarvis-voice-assistant - Visual Studio Code", ALLOW),
+        ("OBS 30.0.2 - Profil: Stream", ALLOW),
+        ("Grand Theft Auto V", ALLOW),
+        ("Obsidian Vault - Obsidian", ALLOW),
+        ("Discord", ALLOW),
+        ("Twitch - Mozilla Firefox", ALLOW),
+        ("", ALLOW),
+    ]
+    for titel, erwartet in fenster:
+        got, _grund = window_verdict(titel)
+        if got != erwartet:
+            fehler.append((f"[Fenster] {titel}", erwartet, got))
     return fehler
 
 
