@@ -32,6 +32,7 @@ Die Sperre fuer Zugangsdaten und Bankdaten bleibt in jedem Fall aktiv.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -345,6 +346,91 @@ def mask_title(title: str) -> str:
 
 
 # ===========================================================================
+# === Strenger Modus: nur freigegebene Fenster ==============================
+# ===========================================================================
+# Die Sperre oben ist eine Wortliste, und eine Wortliste wird nie fertig.
+# Wem das zu wenig ist, der dreht die Richtung um: dann ist nur erlaubt, was
+# Locke freigegeben hat, und alles andere fragt einmal nach. Schalter ist
+# "pc_control_strict" in der config.json; der Server setzt STRICT_MODE beim
+# Start. Die Freigaben stehen in pc-windows.json neben den anderen
+# Zustandsdateien, damit sie einen Neustart ueberleben.
+STRICT_MODE = False
+STRICT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                           "pc-windows.json")
+
+
+def _strict_load() -> list[str]:
+    try:
+        with open(STRICT_FILE, "r", encoding="utf-8") as f:
+            daten = json.load(f)
+        if isinstance(daten, list):
+            return [str(x).strip().lower() for x in daten if str(x).strip()]
+    except FileNotFoundError:
+        return []
+    except Exception:
+        return []
+    return []
+
+
+def _strict_save(eintraege: list[str]) -> None:
+    try:
+        with open(STRICT_FILE, "w", encoding="utf-8") as f:
+            json.dump(sorted(set(eintraege)), f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        print(f"[pc_control] Freigabeliste nicht schreibbar: {e}")
+
+
+def allowed_windows() -> list[str]:
+    return _strict_load()
+
+
+def allow_window(title: str) -> str:
+    """Merkt sich ein Fenster als freigegeben. Gespeichert wird ein kurzes
+    Stueck des Titels, damit "OBS" auch "OBS 30.0.2 - Profil: Stream"
+    abdeckt — Fenstertitel aendern sich staendig."""
+    t = (title or "").strip()
+    if not t:
+        return "Kein Fenstertitel angegeben."
+    # Ein dauerhaft gesperrtes Fenster laesst sich nicht freigeben. Sonst
+    # waere der strenge Modus ein Weg, die Grundsperre auszuhebeln.
+    verdict, grund = window_verdict(t)
+    if verdict != ALLOW:
+        return f"Das nicht — {grund}. Die Grenze bleibt, auch im strengen Modus."
+    kurz = t.lower()[:40].strip()
+    liste = _strict_load()
+    if any(e == kurz for e in liste):
+        return f"War schon frei: {kurz}"
+    liste.append(kurz)
+    _strict_save(liste)
+    return f"Freigegeben: {kurz} ({len(liste)} Fenster insgesamt)"
+
+
+def forget_window(title: str) -> str:
+    t = (title or "").strip().lower()
+    liste = _strict_load()
+    neu = [e for e in liste if t not in e and e not in t]
+    if len(neu) == len(liste):
+        return f"Stand nicht in der Liste: {t[:40]}"
+    _strict_save(neu)
+    return f"Freigabe zurueckgenommen: {t[:40]} ({len(neu)} uebrig)"
+
+
+def strict_verdict(title: str) -> tuple[str, str]:
+    """Im strengen Modus: ist dieses Fenster freigegeben? Ausserhalb des
+    strengen Modus immer ALLOW."""
+    if not STRICT_MODE:
+        return (ALLOW, "strenger Modus aus")
+    t = (title or "").strip().lower()
+    if not t:
+        return (CONFIRM, "das Fenster hat keinen Titel, ich kenne es also nicht")
+    for eintrag in _strict_load():
+        if eintrag and eintrag in t:
+            return (ALLOW, f"freigegeben ueber \"{eintrag}\"")
+    return (CONFIRM, f"\"{t[:45]}\" ist nicht freigegeben — im strengen Modus "
+                     f"fasse ich nur an, was du freigegeben hast")
+
+
+# ===========================================================================
 # === Ausgabe saeubern — zweite Verteidigungslinie ==========================
 # ===========================================================================
 _REDACT_PATTERNS = [
@@ -550,6 +636,21 @@ def self_check() -> list[tuple[str, str, str]]:
         got, _grund = url_verdict(url)
         if got != erwartet:
             fehler.append((f"[Adresse] {url}", erwartet, got))
+
+    # Strenger Modus: ausgeschaltet darf er nichts blockieren, eingeschaltet
+    # nur Freigegebenes durchlassen, und die Grundsperre nicht aushebeln.
+    global STRICT_MODE
+    vorher, STRICT_MODE = STRICT_MODE, False
+    try:
+        if strict_verdict("Irgendein Fenster")[0] != ALLOW:
+            fehler.append(("[streng aus]", ALLOW, "blockiert"))
+        STRICT_MODE = True
+        if strict_verdict("Irgendein Fenster")[0] != CONFIRM:
+            fehler.append(("[streng an, unbekannt]", CONFIRM, "durchgelassen"))
+        if strict_verdict("")[0] != CONFIRM:
+            fehler.append(("[streng an, ohne Titel]", CONFIRM, "durchgelassen"))
+    finally:
+        STRICT_MODE = vorher
     return fehler
 
 

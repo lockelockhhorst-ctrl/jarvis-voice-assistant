@@ -16,5 +16,8 @@
   "clip_output_dir": "H:\\videoclip",
   "pc_control_enabled": true,
   "pc_control_require_confirm": true,
-  "pc_control_allow_destructive": false
+  "pc_control_allow_destructive": false,
+  "pc_control_strict": false,
+  "pc_control_max_per_minute": 20,
+  "pc_control_max_repeats": 3
 }

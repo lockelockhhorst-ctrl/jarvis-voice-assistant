@@ -3957,8 +3957,7 @@ async def judge_critique(user_text: str, reply_text: str, session_id: str) -> No
         resp = await ai.messages.create(
             model="claude-haiku-4-5-20251001",
             max_tokens=200,
-            system=[{"type": "text", "text": prompt,
-                      "cache_control": {"type": "ephemeral"}}],
+            system=[_system_block(prompt)],
             messages=[{"role": "user",
                        "content": f"USER:\n{user_text[:600]}\n\nMURDOCK:\n{reply_text[:800]}"}],
         )
@@ -10800,6 +10799,18 @@ Rate NIE Koordinaten fuer PC_CLICK. Wenn du etwas Bestimmtes anklicken willst, f
 [ACTION:PC_UI_READ] [name] - Liest zurueck, was in einem Feld steht. Ohne Namen das Feld, in dem der Cursor gerade sitzt. Nutze das nach PC_TYPE, um zu pruefen, ob dein Diktat angekommen ist — du tippst sonst blind. Beispiele:
   - "Steht das jetzt da drin?" -> "[ACTION:PC_UI_READ]"
   - "Was steht im Betreff?" -> "[ACTION:PC_UI_READ] Betreff"
+
+--- Bremse und Freigaben ---
+Es gibt eine Notbremse: zu viele PC-Aktionen in kurzer Zeit oder dreimal dieselbe, und es geht eine Minute lang nichts mehr. Wenn du in so eine Absage laeufst, erfinde keinen Umweg — sag {USER_NAME}, dass du angehalten hast, und warum. Er kann sie loesen.
+
+[ACTION:PC_BRAKE] [loesen] - Ohne Payload: Stand der Bremse. Mit "loesen": wieder freigeben. Nur auf {USER_NAME}s ausdrueckliche Ansage loesen. Beispiele:
+  - "Warum machst du nichts mehr?" -> "[ACTION:PC_BRAKE]"
+  - "Mach weiter, war Absicht" -> "[ACTION:PC_BRAKE] loesen"
+[ACTION:PC_ALLOW_WINDOW] [titel] - Nur im strengen Modus noetig: gibt ein Fenster frei. Ohne Titel das aktive. Dauerhaft gesperrte Fenster (Passwoerter, Banking) lassen sich damit NICHT freigeben. Beispiele:
+  - "Das Fenster ist in Ordnung" -> "[ACTION:PC_ALLOW_WINDOW]"
+  - "OBS darfst du immer bedienen" -> "[ACTION:PC_ALLOW_WINDOW] OBS"
+[ACTION:PC_FORGET_WINDOW] <titel> - Nimmt eine Freigabe zurueck.
+[ACTION:PC_WINDOWS_OK] - Zeigt, welche Fenster freigegeben sind und ob der strenge Modus ueberhaupt an ist.
 [ACTION:STREAM_SYNC] - Holt die vergangenen Sendungen von Twitch und legt fuer jede eine Notiz unter Stream-VODs/ an, die noch keine hat: Titel, Dauer, Clips, Verweis auf die Tagesnotiz. Laeuft nachts eh mit. Nutze wenn {USER_NAME} fragt "hast du den Stream von gestern" oder nach alten Sendungen sucht.
 [ACTION:KALENDER] - Liest die Termine aus 'Termine.md' im Vault (Format: 2026-08-30 14:00 | Titel) und, falls konfiguriert, aus einer ICS-Adresse, und legt sie im Kalender-Cache ab. Damit weiss Murdock, was ansteht. Nutze nach dem Eintragen neuer Termine oder wenn {USER_NAME} fragt "was steht an".
 [ACTION:UEBER_DICH] - Baut deine Selbstbeschreibung neu: was du bist, was du kannst, wie du aufgebaut bist, was zuletzt dazugekommen ist — aus Quelltext und Projektunterlagen. Landet in Murdock Development/Ueber Murdock.md. Nutze wenn {USER_NAME} fragt "was kannst du eigentlich alles" oder "wie funktionierst du".
@@ -11291,6 +11302,22 @@ Wichtig zu allen Beispielen: das ist die Tonalitaet, nicht das Vokabular. Variie
     return static, dynamic
 
 
+# Anthropic legt erst ab einer Mindestgroesse einen Prompt-Cache an; bei
+# Haiku sind das 2048 Tokens. Darunter ist cache_control schlicht wirkungslos.
+# Der Judge-Prompt lag mit im Schnitt 424 Tokens weit darunter und trug den
+# Marker trotzdem — 1612 von 2024 Aufrufen, ohne einen einzigen Cache-Treffer.
+CACHE_MIN_CHARS = 8200  # ~2050 Tokens bei grob 4 Zeichen je Token
+
+
+def _system_block(text: str) -> dict:
+    """System-Block, der nur dann als cachebar markiert wird, wenn er die
+    Mindestgroesse erreicht."""
+    block = {"type": "text", "text": text}
+    if len(text or "") >= CACHE_MIN_CHARS:
+        block["cache_control"] = {"type": "ephemeral"}
+    return block
+
+
 def get_system_blocks():
     """Returns the system prompt as Anthropic API content blocks with cache_control
     on the static prefix. Subsequent calls within ~5 minutes read the cached prefix
@@ -11416,13 +11443,22 @@ async def call_llm(history: list, max_tokens: int, label: str) -> str:
     return response.content[0].text
 
 
-def _log_usage(label: str, usage):
-    """Log cache hit/miss/regular tokens so we can see if caching actually fires."""
+def _log_usage(label: str, usage, model: str = "claude-haiku-4-5-20251001"):
+    """Token-Verbrauch des Hauptaufrufs: auf die Konsole UND in cost_log.
+
+    Vorher nur gedruckt. Dadurch war ausgerechnet der teuerste Aufruf — der
+    mit dem vollen Systemprompt, rund 28.000 Tokens pro Aeusserung — im
+    Kostenprotokoll gar nicht vorhanden, und ob der Prompt-Cache dort
+    ueberhaupt greift, liess sich nicht nachsehen."""
     create = getattr(usage, "cache_creation_input_tokens", 0) or 0
     read = getattr(usage, "cache_read_input_tokens", 0) or 0
     plain = getattr(usage, "input_tokens", 0) or 0
     out = getattr(usage, "output_tokens", 0) or 0
     print(f"  [{label}] tokens: cache_write={create} cache_read={read} plain_in={plain} out={out}", flush=True)
+    try:
+        log_api_usage(label or "chat", model, usage)
+    except Exception as e:
+        print(f"  [{label}] cost log err: {e}", flush=True)
 
 
 # Streaming pipeline ---------------------------------------------------------
@@ -13667,6 +13703,7 @@ async def _proactive_22h_loop():
                 system=get_system_blocks(),
                 messages=[{"role": "user", "content": seed}],
             )
+            _log_usage("proactive", resp.usage)
             text = resp.content[0].text.strip()
             text, _ = extract_action(text)
             text = await validate_voice(text)
@@ -14141,6 +14178,17 @@ def check_clip_hotword(text: str) -> str | None:
 # lesen. Die Sperre sitzt in pc_control.classify() und damit im Code, nicht
 # im Prompt — er handelt inzwischen auch von sich aus, und ein Prompt laesst
 # sich wegreden.
+PC_STRICT = bool(config.get("pc_control_strict", False))
+pc_control.STRICT_MODE = PC_STRICT
+# Bremse: wie viele PC-Aktionen in wie vielen Sekunden. Per Sprache kommt
+# niemand legitim auf mehr — die Zahl faengt den Fall ab, dass Murdock sich
+# verhoert und in eine Schleife laeuft. Seit er Maus und Tastatur bedient,
+# ist das kein theoretisches Risiko mehr.
+PC_MAX_PER_WINDOW = int(config.get("pc_control_max_per_minute", 20))
+PC_WINDOW_SECS = 60
+PC_MAX_REPEATS = int(config.get("pc_control_max_repeats", 3))
+_pc_recent: list = []        # [(ts, kind, payload)]
+_pc_brake_until = 0.0        # bis wann die Bremse zieht
 PC_REQUIRE_CONFIRM = bool(config.get("pc_control_require_confirm", True))
 PC_ALLOW_DESTRUCTIVE = bool(config.get("pc_control_allow_destructive", False))
 PC_ENABLED = bool(config.get("pc_control_enabled", True))
@@ -14161,6 +14209,55 @@ def _pc_log(kind: str, payload: str, verdict: str, reason: str,
         print(f"[pc] log err: {e}", flush=True)
 
 
+def _pc_brake(kind: str, payload: str) -> str | None:
+    """Zieht die Notbremse bei zu vielen oder immer gleichen Aktionen.
+
+    Returns None, wenn alles normal ist, sonst den Satz, den Murdock sagt.
+    Nach dem Ausloesen bleibt sie 60 Sekunden zu, damit nicht sofort die
+    naechste Schleife anlaeuft. Nur Locke selbst loest sie mit
+    [ACTION:PC_BRAKE] frei."""
+    global _pc_brake_until
+    jetzt = time.time()
+    if jetzt < _pc_brake_until:
+        rest = int(_pc_brake_until - jetzt)
+        return (f"Nein, ich habe gerade gebremst — noch {rest} Sekunden. "
+                f"Wenn das Absicht war, sag es nochmal.")
+    _pc_recent[:] = [x for x in _pc_recent if jetzt - x[0] < PC_WINDOW_SECS]
+    if len(_pc_recent) >= PC_MAX_PER_WINDOW:
+        _pc_brake_until = jetzt + PC_WINDOW_SECS
+        _pc_log(kind, payload, "deny",
+                f"Bremse: {len(_pc_recent)} Aktionen in {PC_WINDOW_SECS}s")
+        return (f"Ich halte an — das waren {len(_pc_recent)} PC-Aktionen in "
+                f"einer Minute. Da stimmt was nicht, das mache ich nicht "
+                f"blind weiter.")
+    gleich = sum(1 for _ts, k, p in _pc_recent if k == kind and p == payload)
+    if gleich >= PC_MAX_REPEATS:
+        _pc_brake_until = jetzt + PC_WINDOW_SECS
+        _pc_log(kind, payload, "deny", f"Bremse: {gleich + 1}x dasselbe")
+        return (f"Ich wiederhole mich — das waere das {gleich + 1}. Mal "
+                f"dasselbe. Ich halte lieber an.")
+    _pc_recent.append((jetzt, kind, payload))
+    return None
+
+
+def pc_brake_release() -> str:
+    """Bremse von Hand loesen."""
+    global _pc_brake_until
+    war = _pc_brake_until > time.time()
+    _pc_brake_until = 0.0
+    _pc_recent.clear()
+    return "Bremse geloest." if war else "Die Bremse war gar nicht zu."
+
+
+def pc_brake_status() -> str:
+    jetzt = time.time()
+    aktiv = _pc_brake_until > jetzt
+    letzte = len([x for x in _pc_recent if jetzt - x[0] < PC_WINDOW_SECS])
+    return (f"Bremse: {'ZU, noch ' + str(int(_pc_brake_until - jetzt)) + 's' if aktiv else 'offen'}. "
+            f"{letzte} Aktionen in den letzten {PC_WINDOW_SECS}s "
+            f"(Grenze {PC_MAX_PER_WINDOW}, gleiche Aktion max {PC_MAX_REPEATS}x).")
+
+
 def _pc_check(kind: str, payload: str) -> tuple[str, str]:
     verdict, reason = pc_control.classify(
         payload, require_confirm=PC_REQUIRE_CONFIRM,
@@ -14171,6 +14268,9 @@ def _pc_check(kind: str, payload: str) -> tuple[str, str]:
 
 
 async def pc_run(payload: str, kind: str = "shell") -> str:
+    gebremst = _pc_brake(kind, payload)
+    if gebremst:
+        return gebremst
     """Fuehrt einen PowerShell-Befehl aus, nach Pruefung durch die Sperre."""
     if not PC_ENABLED:
         return "PC-Steuerung ist in der config abgeschaltet."
@@ -14213,6 +14313,9 @@ async def pc_confirm() -> str:
 def pc_read(path: str) -> str:
     if not PC_ENABLED:
         return "PC-Steuerung ist in der config abgeschaltet."
+    gebremst = _pc_brake("read", path)
+    if gebremst:
+        return gebremst
     p = (path or "").strip().strip('"')
     if not p:
         return "Welche Datei?"
@@ -14228,6 +14331,9 @@ def pc_read(path: str) -> str:
 def pc_write(payload: str) -> str:
     if not PC_ENABLED:
         return "PC-Steuerung ist in der config abgeschaltet."
+    gebremst = _pc_brake("write", payload[:60])
+    if gebremst:
+        return gebremst
     if "|" not in (payload or ""):
         return "Format: PC_WRITE <pfad> | <inhalt>"
     path, content = payload.split("|", 1)
@@ -14244,6 +14350,9 @@ def pc_write(payload: str) -> str:
 def pc_app(name: str) -> str:
     if not PC_ENABLED:
         return "PC-Steuerung ist in der config abgeschaltet."
+    gebremst = _pc_brake("app", name)
+    if gebremst:
+        return gebremst
     n = (name or "").strip()
     if not n:
         return "Welches Programm?"
@@ -14262,6 +14371,9 @@ def _pc_desk(kind: str, payload: str, fn) -> str:
     nur sein Urteil ins Protokoll uebernommen."""
     if not PC_ENABLED:
         return "PC-Steuerung ist in der Config aus."
+    gebremst = _pc_brake(kind, payload)
+    if gebremst:
+        return gebremst
     try:
         res = fn()
     except Exception as e:
@@ -14396,6 +14508,41 @@ def pc_ui_read(payload: str = "") -> str:
     if name:
         return _pc_desk("ui_read", name, lambda: pc_ui.read_element(name))
     return _pc_desk("ui_read", "(Fokus)", pc_ui.read_focused)
+
+
+def pc_allow_window(payload: str = "") -> str:
+    """PC_ALLOW_WINDOW: gibt ein Fenster fuer den strengen Modus frei.
+    Ohne Payload das aktive Fenster."""
+    titel = (payload or "").strip()
+    if not titel:
+        try:
+            titel = pc_desktop.active_window()["title"]
+        except Exception:
+            titel = ""
+    if not titel:
+        return "Welches Fenster denn? Ich sehe gerade keins mit Titel."
+    ergebnis = pc_control.allow_window(titel)
+    _pc_log("allow_window", titel[:70],
+            "allow" if ergebnis.startswith("Freigegeben") else "deny", "")
+    return ergebnis
+
+
+def pc_forget_window(payload: str) -> str:
+    if not (payload or "").strip():
+        return "Welche Freigabe soll weg?"
+    ergebnis = pc_control.forget_window(payload)
+    _pc_log("forget_window", payload[:70], "allow", "")
+    return ergebnis
+
+
+def pc_allowed_windows() -> str:
+    liste = pc_control.allowed_windows()
+    kopf = ("Strenger Modus ist AN — nur diese Fenster fasse ich an:"
+            if PC_STRICT else
+            "Strenger Modus ist aus, die Liste gilt gerade nicht. Freigegeben waeren:")
+    if not liste:
+        return kopf + "\n  (noch nichts freigegeben)"
+    return kopf + "\n" + "\n".join(f"  - {e}" for e in liste)
 
 
 def pc_screen_guard() -> str | None:
@@ -15455,6 +15602,20 @@ async def execute_action(action: dict) -> str:
 
     elif t == "PC_UI_READ":
         return pc_ui_read(p)
+
+    elif t == "PC_ALLOW_WINDOW":
+        return pc_allow_window(p)
+
+    elif t == "PC_FORGET_WINDOW":
+        return pc_forget_window(p)
+
+    elif t == "PC_WINDOWS_OK":
+        return pc_allowed_windows()
+
+    elif t == "PC_BRAKE":
+        if (p or "").strip().lower() in ("loesen", "lösen", "frei", "release", "weiter"):
+            return pc_brake_release()
+        return pc_brake_status()
 
     elif t == "PC_LOG":
         try:

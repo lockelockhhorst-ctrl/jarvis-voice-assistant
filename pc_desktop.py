@@ -181,6 +181,10 @@ def active_window() -> dict:
             url = ""
         if url:
             verdict, reason = pc_control.url_verdict(url)
+    # Zuletzt der strenge Modus, falls eingeschaltet: dann zaehlt nicht mehr,
+    # was NICHT verdaechtig ist, sondern nur, was freigegeben wurde.
+    if verdict == pc_control.ALLOW:
+        verdict, reason = pc_control.strict_verdict(title)
     return {"hwnd": hwnd, "title": title, "url": url, "verdict": verdict,
             "reason": reason, "safe_title": pc_control.mask_title(title),
             "safe_url": pc_control.mask_url(url)}
@@ -268,6 +272,8 @@ def window_action(action: str, query: str = "") -> dict:
             url = ""
         if url:
             verdict, reason = pc_control.url_verdict(url)
+    if verdict == pc_control.ALLOW:
+        verdict, reason = pc_control.strict_verdict(title)
     if verdict != pc_control.ALLOW:
         return {"ok": False, "blocked": True,
                 "out": f"Nein — {reason}. Das Fenster fasse ich nicht an."}

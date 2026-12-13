@@ -19,3 +19,6 @@ conversations.db-journal
 # Lokale Sprachmodelle (Piper TTS, Vosk Wake-Word) - 467 MB, per Skript nachladbar
 models/
 .skill-backups/
+
+# Freigabeliste des strengen PC-Modus (lokaler Zustand)
+pc-windows.json
