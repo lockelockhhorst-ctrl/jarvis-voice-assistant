@@ -30,13 +30,12 @@ Oeffne diesen Ordner in VS Code, starte Claude Code, und sag:
 Claude Code fragt dich dann nach:
 
 1. **Dein Name** und wie du angesprochen werden willst (z.B. "Sir")
-2. **Anthropic API Key** — von https://console.anthropic.com (fuer Claude Haiku, das Gehirn)
-3. **ElevenLabs API Key** — von https://elevenlabs.io (fuer die Stimme)
-4. **Spotify-Song** — Link zum Song der beim Start spielen soll
-5. **Programme** — welche Apps sollen beim Doppelklatschen starten?
-6. **Website** — welche Seite soll im Browser aufgehen?
-7. **Stadt fuers Wetter** — z.B. Hamburg
-8. **Obsidian Vault** — optional, welcher Ordner soll Murdock Dunkin kennen?
+2. **Anthropic API Key** — von https://console.anthropic.com (fuer Claude Haiku, das Gehirn). Mehr braucht es nicht: Spracherkennung und Stimme laufen lokal.
+3. **Spotify-Song** — Link zum Song der beim Start spielen soll
+4. **Programme** — welche Apps sollen beim Doppelklatschen starten?
+5. **Website** — welche Seite soll im Browser aufgehen?
+6. **Stadt fuers Wetter** — z.B. Hamburg
+7. **Obsidian Vault** — optional, welcher Ordner soll Murdock Dunkin kennen?
 
 ---
 
@@ -47,14 +46,16 @@ Claude Code prueft und installiert automatisch:
 - **Python 3.10+** (falls nicht vorhanden, via `winget install Python.Python.3.12`)
 - **Alle Python-Pakete** (`pip install -r requirements.txt`)
 - **Playwright Chromium** (`playwright install chromium`)
+- **Sprachmodelle nach `models/`** — Piper-Stimme fuer die Ausgabe und das
+  kleine deutsche Vosk-Modell fuers Wake-Word, zusammen rund 500 MB. Liegen
+  bewusst nicht im Repository.
 
 ### 2. config.json erstellen
 Claude Code erstellt `config.json` aus `config.example.json` mit deinen echten Daten:
 ```json
 {
   "anthropic_api_key": "sk-ant-...",
-  "elevenlabs_api_key": "sk_...",
-  "elevenlabs_voice_id": "VOICE_ID",
+  "tts_engine": "piper",
   "user_name": "Dein Name",
   "user_address": "Sir",
   "city": "Hamburg",
@@ -62,14 +63,20 @@ Claude Code erstellt `config.json` aus `config.example.json` mit deinen echten D
   "spotify_track": "spotify:track:DEIN_TRACK_ID",
   "browser_url": "https://deine-website.com",
   "obsidian_inbox_path": "C:\\pfad\\zum\\obsidian\\inbox",
-  "apps": ["obsidian://open"]
+  "apps": ["obsidian://open"],
+  "pc_control_enabled": true,
+  "pc_control_require_confirm": true,
+  "pc_control_allow_destructive": false
 }
 ```
 
-### 3. ElevenLabs Stimme
-Eine deutsche Stimme auswaehlen und die Voice ID in die Config eintragen. Empfehlung: **Felix Serenitas** (Starter Plan noetig) oder eine der Standard-Stimmen (Free Plan).
+### 3. Stimme
+Gesprochen wird mit **Piper**, lokal und offline (`"tts_engine": "piper"`). Die Stimmdatei liegt unter `models/piper/`. Alternativ gehen `"edge"` (Microsoft Edge TTS, braucht Netz) und `"xtts"`.
 
-### 4. Systemprompt
+### 4. PC-Steuerung
+Murdock darf den Rechner bedienen — Kommandozeile, Dateien, Fenster, Maus, Tastatur. Zwei Grenzen stecken in `pc_control.py` im Code und nicht im Prompt: **Zugangsdaten und Passwoerter** sowie **Bank- und Zahlungsdaten**. Dazu prueft er vor jeder Eingabe, welches Fenster vorne ist, bei Browsern auch die Adresse. `python pc_control.py` prueft die Sperre gegen rund 70 Faelle.
+
+### 5. Systemprompt
 Der Systemprompt wird in `server.py` automatisch aus der Config generiert. Er enthaelt:
 - Murdock Dunkin-Persoenlichkeit (trocken, sarkastisch, britisch-hoeflich)
 - Siezen mit gewaehlter Anrede
@@ -82,17 +89,20 @@ Der Systemprompt wird in `server.py` automatisch aus der Config generiert. Er en
 ## Architektur
 
 ```
-Mikrofon (Chrome) → Web Speech API → WebSocket → FastAPI Server
-                                                      ↓
-                                                Claude Haiku (denkt)
-                                                      ↓
-                                    ┌─────────────────┼──────────────────┐
-                                    ↓                 ↓                  ↓
-                            ElevenLabs TTS     Playwright Browser   Screen Capture
-                            (spricht)          (sucht/oeffnet)     (sieht Bildschirm)
-                                    ↓
-                            Audio → Browser Speaker
+Mikrofon → Vosk Wake-Word / Hotkey → faster-whisper (lokal) → FastAPI Server
+                                                                    ↓
+                                                            Claude Haiku (denkt)
+                                                                    ↓
+           ┌──────────────┬──────────────┬────────────┴─────┬──────────────┐
+           ↓              ↓              ↓                  ↓              ↓
+      Piper TTS     Playwright     Screen Capture      PC-Steuerung    Obsidian
+      (spricht)     (Webseiten)   (sieht Bildschirm)  (Shell + UI)     (Gedaechtnis)
+           ↓
+      Audio → Qt-Shell (desktop.py)
 ```
+
+Spracherkennung und Sprachausgabe laufen **lokal**. Nur das Denken geht an
+Anthropic; die Mikrofonaufnahme verlaesst den Rechner nicht.
 
 ---
 
@@ -156,8 +166,7 @@ Frage nach:
 - Name (z.B. "Julian")
 - Taetigkeit/Rolle (z.B. "KI-Berater und Automatisierungsexperte") — wird in den Systemprompt eingebaut
 - Gewuenschte Anrede (z.B. "Sir", "Chef", oder einfach Vorname)
-- Anthropic API Key (von https://console.anthropic.com)
-- ElevenLabs API Key (von https://elevenlabs.io)
+- Anthropic API Key (von https://console.anthropic.com) — der einzige noetige Key
 - Spotify-Song (Link zum Song der beim Start spielen soll)
 - Programme die beim Doppelklatschen starten sollen (z.B. Obsidian, Notion)
 - Website die im Browser aufgehen soll
@@ -167,10 +176,10 @@ Frage nach:
 **Schritt 2 — Config erstellen:**
 Erstelle `config.json` aus `config.example.json` mit den Nutzerdaten. Setze den `workspace_path` auf den aktuellen Ordnerpfad.
 
-**Schritt 3 — ElevenLabs Stimme einrichten:**
-- Liste verfuegbare Stimmen via ElevenLabs API
-- Empfehle eine deutsche Stimme
-- Trage die Voice ID in die Config ein
+**Schritt 3 — Stimme einrichten:**
+- Lade eine deutsche Piper-Stimme nach `models/piper/` (siehe VOICES.md im Piper-Repo)
+- Trage sie als `piper_model` in die Config ein, `tts_engine` bleibt `"piper"`
+- Lade das Vosk-Modell `vosk-model-small-de-0.15` nach `models/` fuers Wake-Word
 
 **Schritt 4 — Systemprompt anpassen:**
 Oeffne `server.py` und finde die Funktion `build_system_prompt()`. Dort steht der komplette Systemprompt als f-String. Ersetze ALLE Vorkommen der folgenden Werte im gesamten Prompt-Text:

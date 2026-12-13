@@ -34,8 +34,12 @@ with open(CONFIG_PATH, "r", encoding="utf-8") as f:
     config = json.load(f)
 
 ANTHROPIC_API_KEY = config["anthropic_api_key"]
-ELEVENLABS_API_KEY = config["elevenlabs_api_key"]
-ELEVENLABS_VOICE_ID = config.get("elevenlabs_voice_id", "rDmv3mOhK6TnhYWckFaD")
+# ElevenLabs ist raus — gesprochen wird mit Piper (config "tts_engine").
+# Der Key wurde trotzdem als Pflichtfeld gelesen und nirgends benutzt, ein
+# frisches Setup ist ohne ElevenLabs-Konto also abgestuerzt. Bleibt optional
+# stehen, damit bestehende config.json weiter laden.
+ELEVENLABS_API_KEY = config.get("elevenlabs_api_key", "")
+ELEVENLABS_VOICE_ID = config.get("elevenlabs_voice_id", "")
 USER_NAME = config.get("user_name", "Locke")
 USER_ADDRESS = config.get("user_address", "Bro")
 CITY = config.get("city", "Wilnsdorf")
@@ -2108,6 +2112,28 @@ def _slugify(s: str) -> str:
     return s[:60] or "note"
 
 
+def _clean_tags(tags: list[str], limit: int = 6) -> list[str]:
+    """Macht aus dem, was das Modell liefert, benutzbare Tags.
+
+    Vorher wurden nur Leerzeichen zu Bindestrichen. Ein ganzer Satz als
+    "Tag" blieb damit ein Tag, und die Frontmatter-Zeile war kein gueltiges
+    YAML mehr. Also: klein schreiben, nur a-z 0-9 / _ -, zu lange und leere
+    raus, Anzahl begrenzen."""
+    raus = []
+    for t in tags:
+        t = (t or "").strip().lower()
+        t = re.sub(r"[\s_]+", "-", t)
+        t = re.sub(r"[^a-z0-9äöüß/\-]", "", t)
+        t = re.sub(r"-{2,}", "-", t).strip("-/")
+        # Ein Tag ist ein Schlagwort, kein Satz. Was laenger ist als 30
+        # Zeichen oder mehr als zwei Bindestriche hat, war einer.
+        if not t or len(t) > 30 or t.count("-") > 2:
+            continue
+        if t not in raus:
+            raus.append(t)
+    return sorted(raus)[:limit]
+
+
 def vault_create_atomic_note(title: str, body: str, tags: list[str] | None = None,
                               links: list[str] | None = None,
                               folder: str | None = None) -> str:
@@ -2149,8 +2175,7 @@ def vault_create_atomic_note(title: str, body: str, tags: list[str] | None = Non
             print(f"[atomic-note] append err: {e}", flush=True)
             return ""
     # Neue Note
-    tag_list = ["murdock", "atomic"] + (tags or [])
-    tag_list = sorted(set(t.lower().replace(" ", "-") for t in tag_list if t))
+    tag_list = _clean_tags(["murdock", "atomic"] + (tags or []))
     fm = (
         "---\n"
         f"created: {time.strftime('%Y-%m-%dT%H:%M:%S')}\n"

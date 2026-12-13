@@ -28,28 +28,55 @@ Built entirely with [Claude Code](https://claude.ai/code) — no code written ma
 ## Architecture
 
 ```
-You (speak) → Chrome Browser (Web Speech API) → FastAPI Server (local)
-                                                       ↓
-                                                Claude Haiku (thinks)
-                                                       ↓
-                                    ┌──────────────────┼───────────────────┐
-                                    ↓                  ↓                   ↓
-                             ElevenLabs TTS     Playwright Browser    Screen Capture
-                             (speaks back)      (searches/opens)     (Claude Vision)
-                                    ↓
-                             Audio → Chrome → You (hear)
+You (speak) → Vosk wake word / hotkey → faster-whisper (local STT)
+                                                 ↓
+                                        FastAPI Server (local)
+                                                 ↓
+                                        Claude Haiku (thinks)
+                                                 ↓
+              ┌──────────────┬─────────────┬─────┴────────┬──────────────┐
+              ↓              ↓             ↓              ↓              ↓
+         Piper TTS     Playwright    Screen Capture   PC control    Obsidian vault
+        (speaks back)  (web pages)  (Claude Vision)  (shell + UI)   (the "brain")
+              ↓
+         Audio → desktop shell → You (hear)
 ```
 
 | Component | Technology | Purpose |
 |-----------|-----------|---------|
-| Speech Input | Web Speech API (Chrome) | Converts your voice to text |
+| Wake word | Vosk (local, offline) | Listens for "Moinsen" without sending audio anywhere |
+| Speech input | faster-whisper (local) | Transcribes what you said — far better German than Vosk |
+| Shell | PySide6 / Qt WebEngine (`desktop.py`) | The orb window, hotkey, barge-in — no Chrome needed |
 | Server | FastAPI (Python) | Local orchestration — runs on your machine |
 | Brain | Claude Haiku (Anthropic) | Thinks, decides, formulates responses |
-| Voice | ElevenLabs TTS | Converts text to natural German speech |
-| Browser Control | Playwright | Automates a real browser you can see |
-| Screen Vision | Claude Vision + Pillow | Screenshots and describes your screen |
-| Clap Detection | sounddevice + numpy | Listens for double-clap to launch everything |
-| Window Management | PowerShell + Win32 API | Snaps windows into screen quadrants |
+| Voice | Piper TTS (local) | German speech, offline; `edge`/`xtts` selectable |
+| Browser control | Playwright | Automates a real browser you can see |
+| Screen vision | Claude Vision + Pillow | Screenshots and describes your screen |
+| PC control | PowerShell + Win32 + UI Automation | Shell, windows, keyboard, mouse, named controls |
+| Long-term memory | Obsidian vault + fastembed | Notes, links and semantic search over everything |
+| Clap detection | sounddevice + numpy | Listens for double-clap to launch everything |
+
+Speech recognition and speech output both run **locally**. Only the thinking
+goes to Anthropic; your microphone audio never leaves the machine.
+
+### What PC control may not touch
+
+Two limits are enforced in code (`pc_control.py`), not in the prompt, because a
+language model can be talked around and Murdock also acts on his own:
+
+- **Credentials and passwords** — browser password stores and profiles,
+  password managers, SSH and certificate keys, `.env` files, Windows
+  Credential Manager, DPAPI, crypto wallets.
+- **Bank and payment data** — banking software, account statements,
+  transaction lists.
+
+Since Murdock also drives mouse and keyboard, the same check runs on whatever
+window is in front: in password managers, sign-in and 2FA windows, Windows
+security dialogs, banking and wallets he does not type, click, scroll, read the
+clipboard, or look at the screen. For browser windows the address bar is read
+too, so a banking tab titled "Startseite" does not slip through.
+
+Run `python pc_control.py` to see the guard check itself against ~70 cases.
 
 ---
 
@@ -57,15 +84,19 @@ You (speak) → Chrome Browser (Web Speech API) → FastAPI Server (local)
 
 - **Windows 10/11**
 - **Python 3.10+**
-- **Google Chrome**
+- **Google Chrome** (only for the Playwright browser actions)
 - **[Claude Code](https://claude.ai/code)** (recommended for setup)
+
+Piper and Vosk models are downloaded into `models/` during setup — about
+500 MB, which is why they are not in the repository.
 
 ### API Keys Needed
 
 | Service | What For | Cost | Link |
 |---------|----------|------|------|
 | Anthropic | Claude Haiku (the brain) | ~$0.25 / 1M tokens | [console.anthropic.com](https://console.anthropic.com) |
-| ElevenLabs | Voice (text-to-speech) | Free tier: 10k chars/month | [elevenlabs.io](https://elevenlabs.io) |
+
+Nothing else needs a key. Speech in and out runs locally.
 
 ---
 
@@ -105,8 +136,7 @@ You (speak) → Chrome Browser (Web Speech API) → FastAPI Server (local)
    ```json
    {
      "anthropic_api_key": "sk-ant-...",
-     "elevenlabs_api_key": "sk_...",
-     "elevenlabs_voice_id": "YOUR_VOICE_ID",
+     "tts_engine": "piper",
      "user_name": "Your Name",
      "user_address": "Sir",
      "city": "Hamburg",
@@ -205,12 +235,17 @@ Edit `config.json`:
 ```
 
 ### Change the voice
-Find a voice on [elevenlabs.io](https://elevenlabs.io), copy the Voice ID, and set it in `config.json`:
+Piper voices are `.onnx` files in `models/piper/`. Download another German voice
+from the [Piper voice list](https://github.com/rhasspy/piper/blob/master/VOICES.md),
+drop it in, and point `config.json` at it:
 ```json
 {
-  "elevenlabs_voice_id": "YOUR_VOICE_ID"
+  "tts_engine": "piper",
+  "piper_model": "models/piper/de_DE-thorsten-high.onnx"
 }
 ```
+Prefer a cloud voice? Set `"tts_engine": "edge"` and pick one with
+`"edge_tts_voice": "de-DE-KillianNeural"`. That one needs a network connection.
 
 ### Change the weather city
 ```json
@@ -257,9 +292,10 @@ Claude Code will adapt the PowerShell scripts to shell scripts, adjust paths, an
 
 - **[FastAPI](https://fastapi.tiangolo.com/)** — Python web framework for the local server
 - **[Claude Haiku](https://anthropic.com)** — Fast, affordable AI model (the brain)
-- **[ElevenLabs](https://elevenlabs.io)** — Natural text-to-speech (the voice)
+- **[Piper](https://github.com/rhasspy/piper)** — Local neural text-to-speech (the voice)
+- **[faster-whisper](https://github.com/SYSTRAN/faster-whisper)** — Local speech recognition
+- **[Vosk](https://alphacephei.com/vosk/)** — Offline wake-word detection
 - **[Playwright](https://playwright.dev)** — Browser automation
-- **[Web Speech API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API)** — Browser-native speech recognition
 - **[sounddevice](https://python-sounddevice.readthedocs.io/)** — Audio input for clap detection
 
 ---

@@ -33,7 +33,11 @@ Erst NACHDEM alle Voraussetzungen installiert sind, fahre mit dem Setup in `SETU
 ├── config.json            # Persoenliche Config (gitignored)
 ├── config.example.json    # Template mit Platzhaltern
 ├── requirements.txt       # Python Dependencies
-├── server.py              # FastAPI Backend (Claude Haiku + ElevenLabs TTS)
+├── server.py              # FastAPI Backend (Claude Haiku + Piper TTS)
+├── desktop.py             # Qt-Shell: Orb-Fenster, Hotkey, Wake-Word, Barge-In
+├── pc_control.py          # PC-Steuerung + die Sperre (Zugangsdaten, Bankdaten)
+├── pc_desktop.py          # Maus, Tastatur, Fenster, Lautstaerke, Ablage
+├── pc_ui.py               # UI Automation: Elemente benannt lesen und klicken
 ├── browser_tools.py       # Playwright Browser-Steuerung
 ├── screen_capture.py      # Screenshot + Claude Vision
 ├── frontend/
