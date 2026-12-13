@@ -44,3 +44,17 @@ Erst NACHDEM alle Voraussetzungen installiert sind, fahre mit dem Setup in `SETU
     ├── clap-trigger.py    # Doppelklatschen-Erkennung
     └── launch-session.ps1 # Startet alle Apps + Murdock Dunkin
 ```
+
+## Agent skills
+
+### Issue tracker
+
+Issues leben in GitHub Issues des origin-Repos (`lockelockhhorst-ctrl/jarvis-voice-assistant`), verwaltet per `gh`-CLI. Siehe `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Standard-Label-Vokabular: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. Siehe `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: ein `CONTEXT.md` + `docs/adr/` am Repo-Root. Siehe `docs/agents/domain.md`.

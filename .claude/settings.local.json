@@ -1,5 +1,87 @@
 {
   "permissions": {
-    "allow": []
-  }
+    "allow": [
+      "PowerShell($conns = Get-NetTCPConnection -LocalPort 8340 -ErrorAction SilentlyContinue; if \\($conns\\) { $conns | Select-Object State, OwningProcess | Format-Table; Write-Output \"states above\" } else { Write-Output \"port fully released\" }; Get-Process python -ErrorAction SilentlyContinue | Measure-Object | ForEach-Object { Write-Output \"python procs: $\\($_.Count\\)\" })",
+      "Bash(python server.py)",
+      "PowerShell(Get-NetTCPConnection -LocalPort 8340 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 600; Write-Output \"server killed\")",
+      "Bash(mkdir -p \"C:/Users/pasca/OneDrive/Dokumente/Obsidian Vault/Murdock Development\")",
+      "Read(//c/Users/pasca/OneDrive/Dokumente/Obsidian Vault/Murdock Development/**)",
+      "Bash(python -c ' *)",
+      "PowerShell(Get-NetTCPConnection -LocalPort 8340 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 600; Write-Output \"killed\")",
+      "PowerShell(Start-ScheduledTask -TaskName \"MurdockDunkin\")",
+      "PowerShell(Get-ScheduledTaskInfo -TaskName \"MurdockDunkin\")",
+      "PowerShell(Get-NetTCPConnection -LocalPort 8340 -State Listen -ErrorAction SilentlyContinue)",
+      "PowerShell(Get-Process python,pythonw -ErrorAction SilentlyContinue)",
+      "PowerShell(Get-NetTCPConnection -LocalPort 8340 -ErrorAction SilentlyContinue)",
+      "Bash(powershell -ExecutionPolicy Bypass -File \"c:\\\\Users\\\\pasca\\\\Documents\\\\jarvis-voice-assistant\\\\scripts\\\\launch-session.ps1\")",
+      "PowerShell(Get-NetTCPConnection -LocalPort 8340 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }; Get-Process pythonw -ErrorAction SilentlyContinue | Stop-Process -Force; Get-Process python -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq \"Murdock Dunkin\" } | Stop-Process -Force; Start-Sleep -Milliseconds 1000; Write-Output \"stopped\")",
+      "PowerShell(Start-Sleep -Seconds 12; $procs = Get-Process python,pythonw,chrome -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq \"Murdock Dunkin\" -or $_.ProcessName -eq \"pythonw\" -or \\($_.ProcessName -eq \"chrome\" -and $_.MainWindowTitle -match \"localhost\"\\) } | Select-Object Id, Name, MainWindowTitle; $procs | Format-Table -AutoSize; \"---\"; Get-NetTCPConnection -LocalPort 8340 -State Listen -ErrorAction SilentlyContinue | Format-Table LocalPort, State, OwningProcess)",
+      "PowerShell(Get-Process pythonw,python,chrome -ErrorAction SilentlyContinue | Select-Object Id, Name, MainWindowTitle | Where-Object { $_.MainWindowTitle -ne \"\" -or $_.Name -eq \"pythonw\" } | Format-Table -AutoSize)",
+      "PowerShell(Get-Process pythonw -ErrorAction SilentlyContinue)",
+      "PowerShell(\"---ports---\")",
+      "PowerShell(Get-NetTCPConnection -LocalPort 8340 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }; Get-Process pythonw -ErrorAction SilentlyContinue | Stop-Process -Force; Get-Process chrome -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -match \"Murdock|localhost\" } | Stop-Process -Force; Start-Sleep -Milliseconds 1500; \"killed\")",
+      "PowerShell(Start-ScheduledTask -TaskName \"MurdockDunkin\"; Start-Sleep -Seconds 15; Get-Process pythonw, python -ErrorAction SilentlyContinue | Where-Object { $_.Name -in @\\('pythonw','python'\\) } | Select-Object Id, Name | Format-Table -AutoSize; \"---\"; Get-NetTCPConnection -LocalPort 8340 -State Listen -ErrorAction SilentlyContinue | Format-Table LocalPort, State, OwningProcess; \"---\"; Get-Process chrome -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -match \"Murdock|localhost\" } | Select-Object Id, MainWindowTitle | Format-Table)",
+      "PowerShell(Get-Process chrome -ErrorAction SilentlyContinue)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:\\Users\\pasca\\Documents\\jarvis-voice-assistant\\.claude\\hooks\\superpowers\\run-hook.cmd\" session-start",
+            "async": false
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\pasca\\Documents\\jarvis-voice-assistant\\.claude\\hooks\\smart-format.ps1\""
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -f \"${CLAUDE_PROJECT_DIR}/.claude/skills/impeccable/scripts/hook.mjs\" ] || node \"${CLAUDE_PROJECT_DIR}/.claude/skills/impeccable/scripts/hook.mjs\"",
+            "timeout": 5,
+            "statusMessage": "Checking UI changes"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"C:\\Users\\pasca\\Documents\\jarvis-voice-assistant\\.claude\\hooks\\file-backup.ps1\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -f \"${CLAUDE_PROJECT_DIR}/.claude/skills/impeccable/scripts/hook.mjs\" ] || node \"${CLAUDE_PROJECT_DIR}/.claude/skills/impeccable/scripts/hook.mjs\"",
+            "timeout": 30,
+            "statusMessage": "Design deep pass"
+          }
+        ]
+      }
+    ]
+  },
+  "description": "Impeccable design detector: immediate-tier checks after Edit/Write/MultiEdit on UI files, full-rule deep pass on Stop."
 }

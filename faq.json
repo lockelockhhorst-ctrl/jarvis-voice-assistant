@@ -1,0 +1,14 @@
+[
+  {
+    "pattern": "(welch|was f).*pc|setup|hardware|gpu|grafikkarte",
+    "answer": "Setup: Ryzen 7 5700X + RTX 4060 + 128 GB RAM. Mehr Details im !specs"
+  },
+  {
+    "pattern": "(welch|was f).*spiel|game|spielst du|playing",
+    "answer": "Aktuell GTA V RP auf RageMP. Andere Games rotieren je nach Lust."
+  },
+  {
+    "pattern": "(wie|where).*disc(or)?d|server",
+    "answer": "Discord-Link in der Channel-Beschreibung — schau unten."
+  }
+]

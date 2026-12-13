@@ -1,0 +1,13 @@
+{
+  "auto_sequence_4": {
+    "name": "auto_sequence_4",
+    "event": "after_action",
+    "params": {
+      "action_type": "CLIP_TWITCH"
+    },
+    "action": "CLIP_LAST_N",
+    "cooldown_min": 30,
+    "description": "Auto-generiert aus Pattern #4: Nach 'CLIP_TWITCH' folgt oft 'CLIP_LAST_N' (innerhalb 30min, 10x)",
+    "auto_generated": true
+  }
+}

@@ -5,4 +5,17 @@ __pycache__/
 config.json
 preferences.json
 n8n/workflows.json
+n8n/server/.env
 scripts/vosk-model-*/
+
+# Local file-backup hook output
+.backups/
+
+# Persistent conversation store
+conversations.db
+conversations.db-journal
+
+
+# Lokale Sprachmodelle (Piper TTS, Vosk Wake-Word) - 467 MB, per Skript nachladbar
+models/
+.skill-backups/

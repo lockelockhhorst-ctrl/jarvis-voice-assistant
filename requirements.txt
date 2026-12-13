@@ -8,3 +8,6 @@ websockets>=13.0
 vosk>=0.3.45
 sounddevice>=0.4.6
 numpy>=1.26.0
+rank-bm25>=0.2.2
+fastembed>=0.4.0
+psutil>=5.9.0

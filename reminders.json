@@ -1,0 +1,13 @@
+[
+  {
+    "id": "f4dcebc9",
+    "fire_at": 1797235200,
+    "text": "Wochenplan checken — Gaming-Limit, Aufgaben, was steht an",
+    "recurring": {
+      "type": "weekly",
+      "weekday": 0,
+      "hour": 9,
+      "minute": 0
+    }
+  }
+]

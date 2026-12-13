@@ -9,10 +9,96 @@
 <body>
     <div id="app">
         <div id="orb-container">
-            <div id="orb" class="idle"></div>
+            <div id="orb" class="idle">
+                <svg viewBox="-100 -100 200 200" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <radialGradient id="portalGlow" cx="50%" cy="50%" r="50%">
+                            <stop offset="0%"   stop-color="#fff4c8" stop-opacity="0.55"/>
+                            <stop offset="35%"  stop-color="#ffb84a" stop-opacity="0.40"/>
+                            <stop offset="70%"  stop-color="#c66a10" stop-opacity="0.18"/>
+                            <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+                        </radialGradient>
+                        <filter id="goldBloom" x="-50%" y="-50%" width="200%" height="200%">
+                            <feGaussianBlur stdDeviation="0.4" result="b"/>
+                            <feMerge>
+                                <feMergeNode in="b"/>
+                                <feMergeNode in="SourceGraphic"/>
+                            </feMerge>
+                        </filter>
+                    </defs>
+
+                    <circle class="halo" cx="0" cy="0" r="92" fill="url(#portalGlow)"/>
+
+                    <circle class="aura aura-1" cx="0" cy="0" r="106"/>
+                    <circle class="aura aura-2" cx="0" cy="0" r="118"/>
+                    <circle class="aura aura-3" cx="0" cy="0" r="132"/>
+
+                    <g class="portal" filter="url(#goldBloom)">
+                        <circle class="ring r1" cx="0" cy="0" r="94" pathLength="360" stroke-dasharray="2 4"/>
+                        <circle class="ring r2" cx="0" cy="0" r="86" pathLength="360" stroke-dasharray="6 3"/>
+                        <circle class="ring r3" cx="0" cy="0" r="76" pathLength="360" stroke-dasharray="1 2 4 3"/>
+                        <circle class="ring r4" cx="0" cy="0" r="66" pathLength="360" stroke-dasharray="10 4 2 4"/>
+                        <circle class="ring r5" cx="0" cy="0" r="56" pathLength="360" stroke-dasharray="3 2"/>
+                        <circle class="ring r6" cx="0" cy="0" r="44" pathLength="360" stroke-dasharray="1 3"/>
+                        <circle class="ring r7" cx="0" cy="0" r="32" pathLength="360" stroke-dasharray="4 2 1 2"/>
+                        <circle class="ring r8" cx="0" cy="0" r="20" pathLength="360" stroke-dasharray="2 1"/>
+
+                        <g class="spokes-a">
+                            <line x1="0" y1="-22" x2="0" y2="-95"/>
+                            <line x1="0" y1="-22" x2="0" y2="-95" transform="rotate(30)"/>
+                            <line x1="0" y1="-22" x2="0" y2="-95" transform="rotate(60)"/>
+                            <line x1="0" y1="-22" x2="0" y2="-95" transform="rotate(90)"/>
+                            <line x1="0" y1="-22" x2="0" y2="-95" transform="rotate(120)"/>
+                            <line x1="0" y1="-22" x2="0" y2="-95" transform="rotate(150)"/>
+                            <line x1="0" y1="-22" x2="0" y2="-95" transform="rotate(180)"/>
+                            <line x1="0" y1="-22" x2="0" y2="-95" transform="rotate(210)"/>
+                            <line x1="0" y1="-22" x2="0" y2="-95" transform="rotate(240)"/>
+                            <line x1="0" y1="-22" x2="0" y2="-95" transform="rotate(270)"/>
+                            <line x1="0" y1="-22" x2="0" y2="-95" transform="rotate(300)"/>
+                            <line x1="0" y1="-22" x2="0" y2="-95" transform="rotate(330)"/>
+                        </g>
+                        <g class="spokes-b">
+                            <line x1="0" y1="-30" x2="0" y2="-72"/>
+                            <line x1="0" y1="-30" x2="0" y2="-72" transform="rotate(45)"/>
+                            <line x1="0" y1="-30" x2="0" y2="-72" transform="rotate(90)"/>
+                            <line x1="0" y1="-30" x2="0" y2="-72" transform="rotate(135)"/>
+                            <line x1="0" y1="-30" x2="0" y2="-72" transform="rotate(180)"/>
+                            <line x1="0" y1="-30" x2="0" y2="-72" transform="rotate(225)"/>
+                            <line x1="0" y1="-30" x2="0" y2="-72" transform="rotate(270)"/>
+                            <line x1="0" y1="-30" x2="0" y2="-72" transform="rotate(315)"/>
+                        </g>
+
+                        <g class="sparks">
+                            <circle cx="78"   cy="-28"  r="1.2"/>
+                            <circle cx="-62"  cy="48"   r="1.0"/>
+                            <circle cx="34"   cy="74"   r="1.4"/>
+                            <circle cx="-82"  cy="-12"  r="0.9"/>
+                            <circle cx="58"   cy="-58"  r="1.3"/>
+                            <circle cx="-28"  cy="-78"  r="1.0"/>
+                            <circle cx="86"   cy="14"   r="1.2"/>
+                            <circle cx="14"   cy="86"   r="0.9"/>
+                            <circle cx="-72"  cy="-44"  r="1.3"/>
+                            <circle cx="68"   cy="46"   r="1.0"/>
+                            <circle cx="-46"  cy="74"   r="1.1"/>
+                            <circle cx="2"    cy="-92"  r="1.4"/>
+                            <circle cx="-90"  cy="22"   r="1.0"/>
+                            <circle cx="44"   cy="-82"  r="1.2"/>
+                            <circle cx="-18"  cy="68"   r="0.9"/>
+                            <circle cx="76"   cy="-12"  r="1.1"/>
+                            <circle cx="-58"  cy="-62"  r="1.2"/>
+                            <circle cx="22"   cy="44"   r="0.8"/>
+                            <circle cx="-34"  cy="22"   r="0.9"/>
+                            <circle cx="48"   cy="28"   r="1.0"/>
+                        </g>
+                    </g>
+                </svg>
+            </div>
         </div>
-        <div id="status">Klicke den Orb um zu sprechen</div>
+        <div id="status"></div>
         <div id="transcript"></div>
+        <form id="chatbar" autocomplete="off">
+            <input id="chatinput" type="text" placeholder="Schreib an Murdock..." aria-label="Nachricht an Murdock" autocomplete="off" spellcheck="false" />
+        </form>
     </div>
     <script src="/static/main.js"></script>
 </body>

@@ -1,0 +1,47 @@
+﻿{
+    "norton_keys":  [
+                        {
+                            "name":  "Norton",
+                            "path":  "HKEY_LOCAL_MACHINE\\SOFTWARE\\Norton"
+                        },
+                        {
+                            "name":  "Norton",
+                            "path":  "HKEY_CURRENT_USER\\SOFTWARE\\Norton"
+                        }
+                    ],
+    "norton_services":  [
+                            {
+                                "status":  "Running",
+                                "name":  "NortonUtilitiesSvc",
+                                "display":  "Norton Utilities service",
+                                "startType":  "Automatic"
+                            }
+                        ],
+    "norton_filesystem":  [
+                              {
+                                  "size_mb":  330.2,
+                                  "path":  "C:\\Program Files\\Norton"
+                              },
+                              {
+                                  "size_mb":  160.8,
+                                  "path":  "C:\\ProgramData\\Norton"
+                              },
+                              {
+                                  "size_mb":  52.9,
+                                  "path":  "C:\\Program Files (x86)\\NortonInstaller"
+                              },
+                              {
+                                  "size_mb":  1.9,
+                                  "path":  "C:\\ProgramData\\NortonInstaller"
+                              }
+                          ],
+    "orphan_uninstall":  [
+                             {
+                                 "path":  "HKEY_LOCAL_MACHINE\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\RAGE Multiplayer",
+                                 "missing_exe":  "H:\\RAGEMP\\uninstall.exe",
+                                 "name":  "RAGE Multiplayer",
+                                 "display_name":  "RAGE Multiplayer",
+                                 "full_uninstall_string":  "H:\\RAGEMP\\uninstall.exe"
+                             }
+                         ]
+}

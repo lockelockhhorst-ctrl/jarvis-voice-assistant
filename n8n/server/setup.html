@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>n8n Server Setup — n8n.public-community.eu</title>
+<style>
+  @page { size: A4; margin: 20mm 18mm; }
+  body { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: #1a1a1a; line-height: 1.5; font-size: 11pt; }
+  h1 { font-size: 22pt; border-bottom: 2px solid #d4a017; padding-bottom: 6px; margin-bottom: 4px; }
+  h2 { font-size: 14pt; color: #b8860b; margin-top: 24px; border-bottom: 1px solid #eee; padding-bottom: 3px; }
+  h3 { font-size: 11.5pt; margin-top: 16px; margin-bottom: 4px; }
+  code, pre { font-family: "Consolas", "Cascadia Code", monospace; font-size: 9.5pt; }
+  code { background: #f4f4f4; padding: 1px 5px; border-radius: 3px; color: #c7254e; }
+  pre { background: #1e1e1e; color: #d4d4d4; padding: 12px 14px; border-radius: 6px; overflow-x: auto; line-height: 1.4; page-break-inside: avoid; }
+  pre code { background: transparent; color: inherit; padding: 0; }
+  .meta { color: #666; font-size: 9pt; margin-bottom: 18px; }
+  .warn { background: #fff8e1; border-left: 4px solid #d4a017; padding: 10px 14px; margin: 12px 0; border-radius: 0 4px 4px 0; }
+  .file { background: #eef5ff; border-left: 4px solid #4a90e2; padding: 8px 12px; margin: 8px 0; font-family: "Consolas", monospace; font-size: 9.5pt; }
+  ol li, ul li { margin-bottom: 5px; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 10pt; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #e0e0e0; }
+  th { background: #fafafa; }
+  .badge { display: inline-block; background: #d4a017; color: #fff; padding: 2px 8px; border-radius: 10px; font-size: 8.5pt; vertical-align: middle; }
+</style>
+</head>
+<body>
+
+<h1>n8n Self-Hosting Setup <span class="badge">public-community.eu</span></h1>
+<div class="meta">Murdock Dunkin · Domain: <code>n8n.public-community.eu</code> · Stack: n8n + Postgres + Caddy · Datum: 2026-05-11</div>
+
+<h2>Voraussetzungen</h2>
+<ul>
+  <li>Debian/Ubuntu Server mit Root- oder Sudo-Zugang</li>
+  <li>Docker Engine + Docker Compose Plugin installiert</li>
+  <li>DNS-A-Record: <code>n8n.public-community.eu</code> → Server-IP</li>
+  <li>Offene Ports: <strong>80</strong> und <strong>443</strong> in der Firewall</li>
+  <li>Kein CGNAT — Server muss von außen direkt erreichbar sein (Let's-Encrypt-HTTP-Challenge)</li>
+</ul>
+
+<h2>1 · Dateien auf den Server kopieren</h2>
+<p>Aus <code>n8n/server/</code> aus dem Murdock-Repo:</p>
+<div class="file">docker-compose.yml &nbsp;·&nbsp; Caddyfile &nbsp;·&nbsp; .env.example</div>
+<pre><code>mkdir -p ~/n8n &amp;&amp; cd ~/n8n
+# 3 Dateien hier ablegen (scp / git clone / rsync)
+cp .env.example .env</code></pre>
+
+<h2>2 · Secrets generieren</h2>
+<pre><code>sed -i "s|CHANGE_ME_64_HEX_CHARS|$(openssl rand -hex 32)|" .env
+sed -i "s|CHANGE_ME_STRONG_PASSWORD|$(openssl rand -base64 24)|" .env
+cat .env   # Werte prüfen und sicher wegsichern</code></pre>
+
+<div class="warn">
+  <strong>Wichtig:</strong> <code>N8N_ENCRYPTION_KEY</code> niemals verlieren — sonst sind alle in n8n gespeicherten Credentials unbrauchbar. Mindestens 1× verschlüsselt sichern (Passwort-Manager o.ä.).
+</div>
+
+<h2>3 · Stack starten</h2>
+<pre><code>docker compose up -d
+docker compose ps
+docker compose logs -f caddy   # warten bis Cert geholt ist</code></pre>
+<p>Erfolgreiches Caddy-Log enthält Zeilen wie <code>certificate obtained successfully</code> für die Domain.</p>
+
+<h2>4 · n8n initialisieren</h2>
+<ol>
+  <li>Browser öffnen: <code>https://n8n.public-community.eu</code></li>
+  <li>Owner-Account anlegen (E-Mail + Passwort)</li>
+  <li><strong>Settings → n8n API → Create API Key</strong> → Key kopieren</li>
+</ol>
+
+<h2>5 · MCP-Server in Claude Code aktivieren</h2>
+<p>Der Eintrag in <code>.mcp.json</code> existiert bereits. API-Key als Umgebungsvariable setzen:</p>
+<pre><code># PowerShell (persistent)
+setx N8N_API_KEY "&lt;dein-api-key&gt;"
+
+# Danach Claude Code komplett neu starten</code></pre>
+<p>Dann stehen n8n-Tools (Workflows listen, ausführen, erstellen) direkt in Claude Code zur Verfügung.</p>
+
+<h2>Architektur-Übersicht</h2>
+<table>
+  <tr><th>Container</th><th>Image</th><th>Aufgabe</th></tr>
+  <tr><td>n8n</td><td>n8nio/n8n:latest</td><td>Workflow-Engine, intern auf Port 5678</td></tr>
+  <tr><td>postgres</td><td>postgres:16-alpine</td><td>Persistente Datenbank für Workflows &amp; Executions</td></tr>
+  <tr><td>caddy</td><td>caddy:2-alpine</td><td>Reverse Proxy + automatisches Let's-Encrypt-TLS</td></tr>
+</table>
+
+<h2>Backup-Strategie</h2>
+<ul>
+  <li>Wöchentlich: <code>docker exec n8n-postgres pg_dump -U n8n n8n &gt; backup-$(date +%F).sql</code></li>
+  <li>Datei <code>.env</code> separat sichern (enthält Encryption Key)</li>
+  <li>Volumes <code>n8n_data</code> und <code>postgres_data</code> regelmäßig snapshotten</li>
+</ul>
+
+<h2>Troubleshooting</h2>
+<table>
+  <tr><th>Problem</th><th>Lösung</th></tr>
+  <tr><td>Cert wird nicht geholt</td><td>Port 80/443 erreichbar? DNS propagiert? <code>docker compose logs caddy</code> prüfen</td></tr>
+  <tr><td>n8n loop-redirected</td><td><code>N8N_PROXY_HOPS=1</code> gesetzt? Caddy <code>X-Forwarded-Proto</code> header up?</td></tr>
+  <tr><td>CGNAT</td><td>Auf DNS-Challenge wechseln oder Cloudflare Tunnel statt Caddy</td></tr>
+  <tr><td>MCP greift nicht</td><td><code>N8N_API_KEY</code> in Env? Claude Code neu gestartet? API in n8n aktiv?</td></tr>
+</table>
+
+</body>
+</html>

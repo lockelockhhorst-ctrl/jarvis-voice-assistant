@@ -1,0 +1,24 @@
+{
+  "stream-start": {
+    "description": "Stream-Start: OBS auf Starting-Soon-Szene, Musik pausiert",
+    "steps": [
+      {"action": "OBS", "payload": "scene Starting Soon"},
+      {"action": "MUSIC", "payload": "pause"}
+    ]
+  },
+  "stream-ende": {
+    "description": "Stream-Ende: OBS auf Ending-Szene, Musik leiser",
+    "steps": [
+      {"action": "OBS", "payload": "scene Ending"},
+      {"action": "MUSIC", "payload": "leiser 5"}
+    ]
+  },
+  "fokus": {
+    "description": "Fokus-Modus: Stumm, Stream-Brain aus, Screen-Watch an",
+    "steps": [
+      {"action": "STREAM_BRAIN", "payload": "off"},
+      {"action": "MUSIC", "payload": "leiser 3"},
+      {"action": "SCREEN_WATCH", "payload": "start"}
+    ]
+  }
+}

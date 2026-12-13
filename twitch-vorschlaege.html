@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>Murdock Dunkin · Twitch-Erweiterungen</title>
+<style>
+  @page { size: A4; margin: 22mm 18mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    color: #1a1a1a;
+    line-height: 1.55;
+    font-size: 11.5pt;
+  }
+  h1 {
+    font-size: 22pt;
+    margin: 0 0 4pt 0;
+    color: #b8860b;
+    border-bottom: 2px solid #b8860b;
+    padding-bottom: 6pt;
+  }
+  .subtitle {
+    color: #666;
+    font-size: 10pt;
+    margin: 0 0 22pt 0;
+  }
+  h2 {
+    font-size: 14pt;
+    margin: 18pt 0 6pt 0;
+    color: #1a1a1a;
+    border-left: 4px solid #b8860b;
+    padding-left: 8pt;
+  }
+  h2 .tier {
+    font-size: 9pt;
+    color: #888;
+    font-weight: normal;
+    margin-left: 6pt;
+  }
+  h3 {
+    font-size: 11.5pt;
+    margin: 10pt 0 3pt 0;
+    color: #2a2a2a;
+  }
+  p { margin: 0 0 6pt 0; }
+  .feature {
+    margin: 0 0 10pt 0;
+    padding-left: 14pt;
+    border-left: 1px solid #e0d4a8;
+  }
+  .feature p { font-size: 10.5pt; color: #333; }
+  .recommendation {
+    margin-top: 22pt;
+    padding: 12pt 14pt;
+    background: #faf3df;
+    border-left: 4px solid #b8860b;
+    font-size: 10.5pt;
+  }
+  .recommendation strong { color: #8a6500; }
+  footer {
+    margin-top: 28pt;
+    padding-top: 8pt;
+    border-top: 1px solid #ddd;
+    font-size: 8.5pt;
+    color: #888;
+  }
+</style>
+</head>
+<body>
+
+<h1>Murdock Dunkin · Twitch-Erweiterungen</h1>
+<p class="subtitle">Vorschlaege fuer naechste Ausbaustufen, gruppiert nach Aufwand</p>
+
+<h2>Quick Wins <span class="tier">— Twitch IRC, kein API-Setup noetig</span></h2>
+
+<div class="feature">
+  <h3>Toxicity / Drama-Alert</h3>
+  <p>Murdock erkennt wenn der Chat in eine boese Richtung kippt (Beleidigungen, Streit, Spam-Walls) und alarmiert dich live: "Locke, da brennt was im Chat." Setzt einen Klassifizierer (Haiku) auf rolling Buffer der letzten ~30 Nachrichten an.</p>
+</div>
+
+<div class="feature">
+  <h3>Mod-Frage-Queue</h3>
+  <p>Fragen von deinen Mods landen in einer separaten, priorisierten Queue. Wenn du "naechste Frage" sagst, kommt zuerst alles aus der Mod-Queue, dann erst der normale Chatter-Pool.</p>
+</div>
+
+<div class="feature">
+  <h3>!commands FAQ-Bot</h3>
+  <p>Custom Commands wie <code>!discord</code>, <code>!setup</code>, <code>!socials</code>, <code>!build</code> werden direkt vom Server beantwortet ohne LLM-Call. Spart Tokens und antwortet sofort. Konfig: einfache Map in <code>config.json</code>.</p>
+</div>
+
+<div class="feature">
+  <h3>Raid-Welcome</h3>
+  <p>Eingehende Raids werden erkannt (Twitch IRC USERNOTICE) und Murdock begruesst automatisch den Raider-Pulk inklusive Channel-Name und Anzahl Viewer: "Yo, [channel] mit [N] Leuten — herzlich willkommen, macht's euch gemuetlich."</p>
+</div>
+
+<h2>Mittel <span class="tier">— Twitch Helix API, einmaliger OAuth-Setup</span></h2>
+
+<div class="feature">
+  <h3>Stream-Metadaten per Voice</h3>
+  <p>"Murdock, aendere den Titel zu X" → Helix PATCH /channels.<br>
+  "Wechsle die Kategorie zu Elden Ring" → Game-ID lookup + PATCH.<br>
+  "Wie viele Zuschauer hab ich" / "Wie lange streame ich schon" → GET /streams.</p>
+</div>
+
+<div class="feature">
+  <h3>VOD-Marker setzen</h3>
+  <p>Bei "merk dir das, das war wichtig" setzt Murdock einen Timestamp-Marker im laufenden Stream-VOD via Helix POST /streams/markers. Bringt dir spaeter beim VOD-Schnitt direkt die richtige Stelle.</p>
+</div>
+
+<div class="feature">
+  <h3>Polls / Predictions starten</h3>
+  <p>"Murdock, mach ne Umfrage: Pizza oder Sushi" → erzeugt native Twitch-Poll mit Optionen aus dem gesprochenen Satz. Same fuer Predictions mit Channel-Points.</p>
+</div>
+
+<h2>Premium <span class="tier">— interaktive Zuschauer-Bindung</span></h2>
+
+<div class="feature">
+  <h3>Channel Points "Frage an Murdock"</h3>
+  <p>Custom Reward (z.B. 500 Channel Points). Viewer loesen ein, geben einen Text ein. Murdock liest die Frage live laut vor und antwortet mit Charakter. Erzeugt einen Voice-AI-Bot der so im DACH-Streamer-Raum praktisch nirgendwo existiert. Funktioniert ueber EventSub (Helix Subscription).</p>
+</div>
+
+<div class="feature">
+  <h3>Sub / Bit / Follow-Reaction</h3>
+  <p>Murdock dankt mit Charakter ohne dass du selbst ueberhaupt reagieren musst:<br>
+  "Yo — danke fuer die fuenf Subs an [user]. Macht das hier bezahlbar."<br>
+  "[user] hat 500 Bits geschickt. Konkrete Liebe, danke."<br>
+  Erkennung via Twitch IRC USERNOTICE oder EventSub. Optional: in OBS spezifischen Sound-Effect ausloesen.</p>
+</div>
+
+<div class="recommendation">
+  <strong>Empfehlung wenn nur eins:</strong> "Stream-Metadaten via Helix" + "Sub/Bit/Follow-Reaction" als Buendel — Sweet-Spot zwischen Aufwand und sichtbarem Mehrwert. Die Helix-OAuth muss eh fuer beide einmal gemacht werden.
+</div>
+
+<footer>
+  Generated für Locke (pucinhlocke) · Murdock Dunkin Workspace
+</footer>
+
+</body>
+</html>

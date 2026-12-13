@@ -6,7 +6,6 @@ $config = Get-Content $configPath | ConvertFrom-Json
 
 $WORKSPACE_PATH = $config.workspace_path
 $SPOTIFY_URI = $config.spotify_track
-$BROWSER_URL = $config.browser_url
 
 # Load assemblies
 Add-Type -AssemblyName System.Windows.Forms
@@ -40,10 +39,18 @@ Start-Process $SPOTIFY_URI
 code $WORKSPACE_PATH
 foreach ($app in $config.apps) { Start-Process $app }
 
-# 2. Chrome with Murdock Dunkin + Skool
-Start-Process "chrome" -ArgumentList "--autoplay-policy=no-user-gesture-required http://localhost:8340 $BROWSER_URL"
+# 2. Murdock Dunkin Desktop-App: frameless Qt-Fenster + alle Trigger-Threads
+#    (Numpad 0 via pynput + Win32, Wake-Word "Murdock", Barge-In). Ersetzt den alten
+#    hotkey-daemon.py UND das separate Chrome-Fenster — desktop.py ist beides in einem.
+#    Wartet kurz, bis der Server auf 8340 lauscht, sonst zeigt das WebView leere Seite.
+$serverReady = $false
+for ($i = 0; $i -lt 30; $i++) {
+    try { Invoke-WebRequest -Uri "http://127.0.0.1:8340" -UseBasicParsing -TimeoutSec 1 | Out-Null; $serverReady = $true; break } catch { Start-Sleep -Milliseconds 500 }
+}
+if (-not $serverReady) { Write-Warning "Server auf 8340 nicht erreichbar — desktop.py startet trotzdem" }
+Start-Process "pythonw.exe" -ArgumentList "`"$WORKSPACE_PATH\desktop.py`"" -WindowStyle Hidden
 
-# 3. Snap all windows into quadrants
+# 3. Snap remaining windows (Murdock-Fenster positioniert sich selbst, Screen-Index 1)
 Start-Sleep -Seconds 3
 
 $vscode = Get-Process -Name "Code" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
@@ -51,9 +58,6 @@ Snap-Window $vscode 0 0 $halfW $halfH
 
 $obsidian = Get-Process -Name "Obsidian" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
 Snap-Window $obsidian $halfW 0 $halfW $halfH
-
-$chrome = Get-Process -Name "chrome" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-Snap-Window $chrome 0 $halfH $halfW $halfH
 
 $spotify = Get-Process -Name "Spotify" -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
 Snap-Window $spotify $halfW $halfH $halfW $halfH
